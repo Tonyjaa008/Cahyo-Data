@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: auto-sync-data-pasaran
-  cancel-in-progress: false
+  group: sync-market-data
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -16,7 +16,7 @@ permissions:
 jobs:
   sync_data:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - name: 1. Checkout Repo
         uses: actions/checkout@v4

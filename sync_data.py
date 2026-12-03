@@ -37,7 +37,7 @@ BASE_HEADERS = {
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8",
     "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8",
-    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
     "Pragma": "no-cache",
 }
 
@@ -54,8 +54,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-sdy/",
             "https://datatogellengkap.info/data-sydney/",
+            "https://datakeluaran7.com/data-sdy/",
             "https://datakeluaran.org/data-sdy/",
             "https://tabelpaito.com/data-keluaran-sdy/",
             "https://paitowarna4d.com/data-sdy/",
@@ -71,8 +71,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-sidney-lotto/",
             "https://datatogellengkap.info/data-sydney-lotto/",
+            "https://datakeluaran7.com/data-sidney-lotto/",
             "https://datakeluaran7.com/data-sdy-lotto/",
             "https://datakeluaran.org/data-sdy-lotto/",
             "https://tabelpaito.com/data-keluaran-sdy-lotto/",
@@ -88,8 +88,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-hk-lotto/",
             "https://datatogellengkap.info/data-hongkong-lotto/",
+            "https://datakeluaran7.com/data-hk-lotto/",
             "https://datakeluaran7.com/data-hongkong-lotto/",
             "https://datakeluaran.org/data-hk-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
@@ -109,10 +109,10 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-hk/",
-            "https://datakeluaran7.com/data-hk-pools/",
             "https://datatogellengkap.info/data-hongkong/",
             "https://datatogellengkap.info/data-hongkong-pools/",
+            "https://datakeluaran7.com/data-hk/",
+            "https://datakeluaran7.com/data-hk-pools/",
             "https://datakeluaran.org/data-hk-pools/",
             "https://datakeluaran.org/data-hk/",
             "https://tabelpaito.com/data-keluaran-hk-pools/",
@@ -130,8 +130,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-sgp/",
             "https://datatogellengkap.info/data-sgp/",
+            "https://datakeluaran7.com/data-sgp/",
             "https://datakeluaran.org/data-sgp/",
             "https://tabelpaito.com/data-keluaran-sgp/",
             "https://paitowarna4d.com/data-sgp/",
@@ -163,8 +163,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-cambodia/",
             "https://datatogellengkap.info/data-cambodia-togel/",
+            "https://datakeluaran7.com/data-cambodia/",
             "https://datakeluaran.org/data-cambodia/",
             "https://tabelpaito.com/data-keluaran-cambodia/",
             "https://paitowarna4d.com/data-cambodia/",
@@ -182,8 +182,8 @@ MARKETS = [
         "allow_lotto_word": True,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-taiwan/",
             "https://datatogellengkap.info/data-taiwan/",
+            "https://datakeluaran7.com/data-taiwan/",
             "https://datakeluaran.org/data-taiwan/",
             "https://tabelpaito.com/data-keluaran-taiwan/",
             "https://paitowarna4d.com/data-taiwan/",
@@ -199,8 +199,8 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-china/",
             "https://datatogellengkap.info/data-china/",
+            "https://datakeluaran7.com/data-china/",
             "https://datakeluaran.org/data-china/",
             "https://tabelpaito.com/data-keluaran-china/",
             "https://paitowarna4d.com/data-china/",
@@ -231,13 +231,17 @@ MARKETS = [
         "id": "bls",
         "name": "Bullseye",
         "keywords": ["bullseye", "bulseye", "bls"],
-        "reject_heading": ["lotto", "loto", "sdylt", "hklt", "macau", "singapore", "hongkong"],
+        "reject_heading": [
+            "sdylt", "hklt", "sgplt", "sdy lotto", "hk lotto",
+            "sidney lotto", "hongkong lotto", "singapore", "hongkong",
+        ],
         "must_lotto": False,
-        "allow_lotto_word": False,
+        "allow_lotto_word": True,
         "newest_bottom": True,
         "urls": [
-            "https://datakeluaran7.com/data-bullseye/",
             "https://datatogellengkap.info/data-bullseye/",
+            "https://datakeluaran7.com/data-keluaran-bullseye/",
+            "https://datakeluaran7.com/data-bullseye/",
             "https://datakeluaran.org/data-bullseye/",
             "https://tabelpaito.com/data-keluaran-bullseye/",
             "https://paitowarna4d.com/data-bullseye/",
@@ -265,7 +269,7 @@ def is_blocked_html(text: str) -> bool:
 
 def is_host_dead(host: str) -> bool:
     with HOST_FAIL_LOCK:
-        return HOST_FAIL_COUNTS.get(host, 0) >= 2
+        return HOST_FAIL_COUNTS.get(host, 0) >= 5
 
 
 def record_host_timeout(host: str):
@@ -312,16 +316,19 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
             if 200 <= resp.status_code < 300 and not is_blocked_html(resp.text):
                 record_host_ok(host)
                 return resp.text
-            resp2 = cffi_requests.get(
-                url,
-                headers=BASE_HEADERS,
-                impersonate="chrome124",
-                timeout=timeout,
-                verify=False,
-            )
-            if 200 <= resp2.status_code < 300 and not is_blocked_html(resp2.text):
-                record_host_ok(host)
-                return resp2.text
+            # Hanya coba URL polos jika server menolak parameter query (400/404/405),
+            # bukan saat terkena blokir 403/503 agar tidak menarik cache lama Cloudflare
+            if resp.status_code in (400, 404, 405):
+                resp2 = cffi_requests.get(
+                    url,
+                    headers=BASE_HEADERS,
+                    impersonate="chrome124",
+                    timeout=timeout,
+                    verify=False,
+                )
+                if 200 <= resp2.status_code < 300 and not is_blocked_html(resp2.text):
+                    record_host_ok(host)
+                    return resp2.text
         except Exception:
             record_host_timeout(host)
     else:
@@ -342,7 +349,7 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
 
     proxy_attempts = [
         ("gtrans", gtrans_fresh, BASE_HEADERS) if gtrans_fresh else None,
-        ("jina_html", f"https://r.jina.ai/{url}", {**jina_no_cache, "X-Return-Format": "html"}),
+        ("jina_html", f"https://r.jina.ai/{bust_url}", {**jina_no_cache, "X-Return-Format": "html"}),
         ("allorigins", f"https://api.allorigins.win/get?url={encoded_bust}", BASE_HEADERS),
     ]
     for item in proxy_attempts:
@@ -350,7 +357,7 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
             continue
         mode, req_url, headers = item
         try:
-            resp = requests.get(req_url, headers=headers, timeout=6, verify=False)
+            resp = requests.get(req_url, headers=headers, timeout=5, verify=False)
             if resp.status_code < 200 or resp.status_code >= 300 or len(resp.text) < 200:
                 continue
             if mode == "allorigins":
@@ -372,11 +379,17 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
 def discover_homepage_links():
     discovered = {m["id"]: [] for m in MARKETS}
     homepages = [
-        "https://datakeluaran7.com/",
         "https://datatogellengkap.info/",
+        "https://datakeluaran7.com/",
     ]
-    for home in homepages:
-        raw = fetch_raw_html(home, timeout=6, allow_proxies=True)
+
+    def fetch_home(h_url):
+        return h_url, fetch_raw_html(h_url, timeout=5, allow_proxies=True)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pages = list(pool.map(fetch_home, homepages))
+
+    for home, raw in pages:
         if not raw:
             continue
         try:
@@ -890,8 +903,6 @@ def select_best_consensus(candidates, spec, existing_entries=None):
     if len(candidates) == 1:
         return candidates[0]["draws"], candidates[0]["url"], False
 
-    # 1. Utamakan kandidat yang nyambung dengan riwayat data.json yang sudah mapan
-    #    (mencegah 1 situs salah format seperti datatogellengkap mengalahkan datakeluaran7)
     pool = candidates
     verified_by_majority = False
     if existing_entries and len(existing_entries) >= 30:
@@ -903,7 +914,6 @@ def select_best_consensus(candidates, spec, existing_entries=None):
             pool = matching_existing
             verified_by_majority = True
 
-    # 2. Jika belum disaring riwayat, pakai suara mayoritas antar-situs
     if len(pool) >= 2 and not verified_by_majority:
         match_counts = []
         for i, c in enumerate(pool):
@@ -940,16 +950,16 @@ def select_best_consensus(candidates, spec, existing_entries=None):
             ok_ex, extra_ex = compare_tail_sequences(c["draws"], existing_entries)
             if ok_ex:
                 score += 600.0
-                if 0 < extra_ex <= 8:
-                    score += extra_ex * 450.0
+                if 0 < extra_ex <= 30:
+                    score += min(extra_ex, 15) * 450.0
         for j, other in enumerate(pool):
             if i == j:
                 continue
             ok, extra = compare_tail_sequences(c["draws"], other["draws"])
             if ok:
                 score += 300.0
-                if 0 < extra <= 8:
-                    score += extra * 450.0
+                if 0 < extra <= 30:
+                    score += min(extra, 15) * 450.0
         if score > best_score:
             best_score = score
             best = c
@@ -972,6 +982,8 @@ def sync_single_market(
     saved_winner_url="",
     forbidden_tail=None,
     allow_proxies=True,
+    pre_candidates=None,
+    max_new_host_attempts=None,
 ):
     forbidden_tail = forbidden_tail or []
     if existing_entries:
@@ -987,15 +999,21 @@ def sync_single_market(
         if u and u not in candidate_urls:
             candidate_urls.append(u)
 
-    valid_candidates = []
-    tried_hosts = set()
+    valid_candidates = list(pre_candidates) if pre_candidates else []
+    tried_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in valid_candidates}
     is_macau = spec["id"] == "ttm"
+    new_host_attempts = 0
+    attempted_hosts = set(tried_hosts)
 
     for url in candidate_urls:
         host = urllib.parse.urlparse(url).netloc
-        # Setiap domain cukup menyumbang 1 kandidat valid agar selalu membandingkan domain berbeda
         if host in tried_hosts:
             continue
+        if max_new_host_attempts is not None and host not in attempted_hosts:
+            if new_host_attempts >= max_new_host_attempts:
+                break
+            attempted_hosts.add(host)
+            new_host_attempts += 1
 
         raw = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
         if not raw:
@@ -1009,16 +1027,36 @@ def sync_single_market(
         valid_candidates.append({"url": url, "draws": draws, "latest_date": latest_dt})
         tried_hosts.add(host)
 
-        if len(valid_candidates) == 2:
-            ok_pair, _ = compare_tail_sequences(valid_candidates[0]["draws"], valid_candidates[1]["draws"])
-            max_len = max(len(valid_candidates[0]["draws"]), len(valid_candidates[1]["draws"]))
-            if ok_pair and (is_macau or max_len >= 300):
+        # Hanya berhenti cepat jika sudah menemukan angka BARU dibanding data.json
+        # dan terkonfirmasi oleh minimal 2 domain berbeda.
+        has_fresh_draw = False
+        if existing_entries and len(existing_entries) >= 10:
+            for c in valid_candidates:
+                ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries)
+                if ok_e and ex_e > 0:
+                    has_fresh_draw = True
+                    break
+        else:
+            has_fresh_draw = True
+
+        if len(valid_candidates) >= 2 and has_fresh_draw:
+            has_pair_match = False
+            for i in range(len(valid_candidates)):
+                for j in range(i + 1, len(valid_candidates)):
+                    if compare_tail_sequences(valid_candidates[i]["draws"], valid_candidates[j]["draws"])[0]:
+                        has_pair_match = True
+                        break
+                if has_pair_match:
+                    break
+            max_len = max(len(c["draws"]) for c in valid_candidates)
+            if has_pair_match and (is_macau or max_len >= 300):
                 break
-        if len(valid_candidates) >= 3:
+
+        if len(valid_candidates) >= 4:
             break
 
     if not valid_candidates:
-        return existing_entries, "cache", saved_winner_url, False
+        return existing_entries, "cache", saved_winner_url, False, []
 
     consensus, winner_url, verified_majority = select_best_consensus(
         valid_candidates, spec, existing_entries=existing_entries
@@ -1026,34 +1064,33 @@ def sync_single_market(
     winner_host = urllib.parse.urlparse(winner_url).netloc or "situs"
 
     if not existing_entries:
-        return consensus, winner_host, winner_url, True
+        return consensus, winner_host, winner_url, True, valid_candidates
 
     if len(existing_entries) < 500 and len(consensus) >= 1000:
         ok_rec, extra_rec = compare_tail_sequences(consensus, existing_entries)
         if ok_rec and extra_rec >= 0:
-            return consensus, winner_host, winner_url, True
+            return consensus, winner_host, winner_url, True, valid_candidates
         if ok_rec and extra_rec < 0:
-            return stitch_history(consensus, existing_entries), winner_host, winner_url, True
+            return stitch_history(consensus, existing_entries), winner_host, winner_url, True, valid_candidates
 
     ok_mem, extra_in_consensus = compare_tail_sequences(consensus, existing_entries)
 
     if not ok_mem:
         if verified_majority or len(existing_entries) < 30:
-            return consensus, winner_host, winner_url, True
-        # Kosongkan winner_url jika ditahan agar putaran berikutnya tidak terpaku pada situs tersebut
-        return existing_entries, f"ditahan ({winner_host})", "", True
+            return consensus, winner_host, winner_url, True, valid_candidates
+        return existing_entries, f"ditahan ({winner_host})", "", True, valid_candidates
 
     if extra_in_consensus < 0:
-        return existing_entries, f"cache-terbaru ({winner_host})", winner_url, True
+        return existing_entries, f"cache-terbaru ({winner_host})", winner_url, True, valid_candidates
 
     if extra_in_consensus == 0:
         if len(consensus) > len(existing_entries) + 10:
-            return consensus, winner_host, winner_url, True
-        return existing_entries, winner_host, winner_url, True
+            return consensus, winner_host, winner_url, True, valid_candidates
+        return existing_entries, winner_host, winner_url, True, valid_candidates
 
     if len(consensus) >= len(existing_entries):
-        return consensus, winner_host, winner_url, True
-    return stitch_history(existing_entries, consensus), winner_host, winner_url, True
+        return consensus, winner_host, winner_url, True, valid_candidates
+    return stitch_history(existing_entries, consensus), winner_host, winner_url, True, valid_candidates
 
 
 def load_existing_data(path="data.json"):
@@ -1085,6 +1122,7 @@ def main():
     sources = {}
     winner_urls = {}
     live_ok = {}
+    stage1_candidates = {}
 
     def get_clean_saved_url(m_id: str) -> str:
         meta_item = old_meta.get(m_id, {})
@@ -1093,24 +1131,29 @@ def main():
         return str(meta_item.get("winner_url", ""))
 
     # =========================================================================
-    # TAHAP 1: Penarikan Langsung Cepat (curl_cffi, paralel 6 worker)
+    # TAHAP 1: Penarikan Langsung Cepat (curl_cffi, paralel)
     # =========================================================================
     sdy_lotto_spec = next(m for m in MARKETS if m["id"] == "sdy_lotto")
     hk_lotto_spec = next(m for m in MARKETS if m["id"] == "hk_lotto")
 
     def worker_lotto(spec):
         m_id = spec["id"]
-        draws, src, w_url, ok = sync_single_market(
-            spec, {}, existing.get(m_id, []), saved_winner_url=get_clean_saved_url(m_id), allow_proxies=False
+        draws, src, w_url, ok, cands = sync_single_market(
+            spec,
+            {},
+            existing.get(m_id, []),
+            saved_winner_url=get_clean_saved_url(m_id),
+            allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok
+        return m_id, draws, src, w_url, ok, cands
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for m_id, draws, src, w_url, ok in pool.map(worker_lotto, [sdy_lotto_spec, hk_lotto_spec]):
+        for m_id, draws, src, w_url, ok, cands in pool.map(worker_lotto, [sdy_lotto_spec, hk_lotto_spec]):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
+            stage1_candidates[m_id] = cands
 
     sdy_lotto_tail = [x[0] for x in results["sdy_lotto"][-3:]] if len(results["sdy_lotto"]) >= 3 else []
     hk_lotto_tail = [x[0] for x in results["hk_lotto"][-3:]] if len(results["hk_lotto"]) >= 3 else []
@@ -1120,7 +1163,7 @@ def main():
     def worker_fast(spec):
         m_id = spec["id"]
         forb = hk_lotto_tail if m_id == "hk_pools" else (sdy_lotto_tail if m_id == "sdy_pools" else [])
-        draws, src, w_url, ok = sync_single_market(
+        draws, src, w_url, ok, cands = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
@@ -1128,47 +1171,82 @@ def main():
             forbidden_tail=forb,
             allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok
+        return m_id, draws, src, w_url, ok, cands
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for m_id, draws, src, w_url, ok in pool.map(worker_fast, other_specs):
+        for m_id, draws, src, w_url, ok, cands in pool.map(worker_fast, other_specs):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
+            stage1_candidates[m_id] = cands
 
     # =========================================================================
-    # TAHAP 2: Auto-Retry Khusus Pasaran Gagal / Ditahan / SGP Pendek
+    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / < 2 Situs & Belum Update)
     # =========================================================================
-    retry_specs = [
-        m for m in MARKETS
-        if (not live_ok.get(m["id"], False))
-        or str(sources.get(m["id"], "")).startswith("ditahan")
-        or (m["id"] == "sgp" and len(results.get("sgp", [])) < 500)
-    ]
+    def needs_stage2(spec):
+        m_id = spec["id"]
+        if not live_ok.get(m_id, False):
+            return True
+        if str(sources.get(m_id, "")).startswith("ditahan"):
+            return True
+        if m_id == "sgp" and len(results.get("sgp", [])) < 500:
+            return True
+        prev_draws = existing.get(m_id) or []
+        curr_draws = results.get(m_id) or []
+        has_new = bool(curr_draws) and (
+            not prev_draws
+            or curr_draws[-1][0] != prev_draws[-1][0]
+            or len(curr_draws) != len(prev_draws)
+        )
+        if not has_new and len(stage1_candidates.get(m_id, [])) < 2:
+            return True
+        return False
+
+    retry_specs = [m for m in MARKETS if needs_stage2(m)]
     if retry_specs:
-        print(f"[RETRY] Cadangan proxy untuk {len(retry_specs)} pasaran: {[m['id'] for m in retry_specs]}")
+        print(f"[RETRY] Cek silang & proxy untuk {len(retry_specs)} pasaran: {[m['id'] for m in retry_specs]}")
         discovered = discover_homepage_links()
-        retry_specs.sort(key=lambda s: 0 if s["must_lotto"] else 1)
 
-        for spec in retry_specs:
+        lotto_retries = [s for s in retry_specs if s["must_lotto"]]
+        other_retries = [s for s in retry_specs if not s["must_lotto"]]
+
+        def worker_retry(spec):
             m_id = spec["id"]
-            sdy_lotto_tail = [x[0] for x in results.get("sdy_lotto", [])[-3:]]
-            hk_lotto_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
-            forb = hk_lotto_tail if m_id == "hk_pools" else (sdy_lotto_tail if m_id == "sdy_pools" else [])
-            draws, src, w_url, ok = sync_single_market(
+            s_tail = [x[0] for x in results.get("sdy_lotto", [])[-3:]]
+            h_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
+            forb = h_tail if m_id == "hk_pools" else (s_tail if m_id == "sdy_pools" else [])
+            pre_cands = stage1_candidates.get(m_id, [])
+            max_extra = 2 if pre_cands else 4
+            draws, src, w_url, ok, _ = sync_single_market(
                 spec,
                 discovered,
                 results.get(m_id) or existing.get(m_id, []),
                 saved_winner_url="",
                 forbidden_tail=forb,
                 allow_proxies=True,
+                pre_candidates=pre_cands,
+                max_new_host_attempts=max_extra,
             )
-            if ok or not results.get(m_id):
-                results[m_id] = draws
-                sources[m_id] = src
-                winner_urls[m_id] = w_url
-                live_ok[m_id] = ok
+            return m_id, draws, src, w_url, ok
+
+        if lotto_retries:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                for m_id, draws, src, w_url, ok in pool.map(worker_retry, lotto_retries):
+                    if ok or not results.get(m_id):
+                        results[m_id] = draws
+                        sources[m_id] = src
+                        winner_urls[m_id] = w_url
+                        live_ok[m_id] = ok
+
+        if other_retries:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for m_id, draws, src, w_url, ok in pool.map(worker_retry, other_retries):
+                    if ok or not results.get(m_id):
+                        results[m_id] = draws
+                        sources[m_id] = src
+                        winner_urls[m_id] = w_url
+                        live_ok[m_id] = ok
 
     # =========================================================================
     # SIMPAN HASIL & LAPORAN RINGKASAN 11 PASARAN

@@ -316,8 +316,6 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
             if 200 <= resp.status_code < 300 and not is_blocked_html(resp.text):
                 record_host_ok(host)
                 return resp.text
-            # Hanya coba URL polos jika server menolak parameter query (400/404/405),
-            # bukan saat terkena blokir 403/503 agar tidak menarik cache lama Cloudflare
             if resp.status_code in (400, 404, 405):
                 resp2 = cffi_requests.get(
                     url,
@@ -540,20 +538,30 @@ def get_prev_title(tbl) -> str:
     cap = tbl.find("caption")
     if cap and cap.get_text(strip=True):
         return cap.get_text(" ", strip=True)
-    prev = tbl.find_previous_sibling()
-    steps = 0
-    while prev and steps < 2:
-        txt = prev.get_text(" ", strip=True)
-        if txt and len(txt) < 110:
-            return txt
-        prev = prev.find_previous_sibling()
-        steps += 1
+    node = tbl
+    for _ in range(3):
+        if node is None:
+            break
+        prev = node.find_previous_sibling()
+        steps = 0
+        while prev and steps < 3:
+            txt = prev.get_text(" ", strip=True)
+            if txt and len(txt) < 120:
+                return txt
+            prev = prev.find_previous_sibling()
+            steps += 1
+        parent = node.parent
+        if parent is not None and getattr(parent, "name", None) in ("div", "figure", "section", "article"):
+            node = parent
+        else:
+            break
     return ""
 
 
 def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False, is_sgp=False):
     valid = []
     row_date = None
+    explicit_yr = None
     date_prefix = ""
     yr = default_year
     draw_counter = 0
@@ -566,6 +574,7 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
         dt = try_parse_date(raw_txt, default_year)
         if dt and extract_clean_4d(raw_txt) is None:
             row_date = dt
+            explicit_yr = dt.year
             date_prefix = raw_txt
             yr = dt.year
             continue
@@ -577,6 +586,7 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
         val = int(cand)
         if c == 0 and len(cells) > 5 and 2020 <= val <= 2030:
             yr = val
+            explicit_yr = val
             continue
 
         draw_counter += 1
@@ -603,7 +613,7 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
         lbl = f"{col_label} ({date_prefix})" if date_prefix else f"{col_label} ({yr})"
         valid.append((cand, lbl))
 
-    return row_date, valid
+    return row_date, explicit_yr, valid
 
 
 def extract_vertical_row(cells, default_year):
@@ -646,9 +656,108 @@ def extract_universal_rows(raw_content: str, default_year: int):
     return rows
 
 
-def parse_all_table_draws(raw_content: str, spec: dict):
+def matches_forbidden_tail(draws, forbidden_tail):
+    if len(forbidden_tail) < 3 or len(draws) < 3:
+        return False
+    tail3 = [x[0] for x in draws[-3:]]
+    if sum(1 for a, b in zip(tail3, forbidden_tail) if a == b) >= 2:
+        return True
+    tail5 = [x[0] for x in draws[-5:]]
+    return sum(1 for x in forbidden_tail if x in tail5) >= 3
+
+
+def compare_tail_sequences(list_a, list_b):
+    if len(list_a) < 4 or len(list_b) < 4:
+        return False, 0
+    tail_a = list_a[-200:]
+    tail_b = list_b[-25:]
+    for b_idx in range(len(tail_b) - 2, max(-1, len(tail_b) - 13), -1):
+        n1, n2 = tail_b[b_idx][0], tail_b[b_idx + 1][0]
+        for a_idx in range(len(tail_a) - 2, -1, -1):
+            if tail_a[a_idx][0] == n1 and tail_a[a_idx + 1][0] == n2:
+                rem_a = (len(tail_a) - 1) - (a_idx + 1)
+                rem_b = (len(tail_b) - 1) - (b_idx + 1)
+                return True, rem_a - rem_b
+    return False, 0
+
+
+def build_chronological_undated(undated_blocks, spec, current_year, existing_entries=None):
+    blocks = [b for b in undated_blocks if b["rows"]]
+    total_rows = sum(len(b["rows"]) for b in blocks)
+    if total_rows < 3:
+        return []
+
+    def flatten_blocks(ordered_blocks, reverse_rows_in_block: bool):
+        flat_rows = []
+        for blk in ordered_blocks:
+            rows_seq = list(reversed(blk["rows"])) if reverse_rows_in_block else blk["rows"]
+            for r in rows_seq:
+                flat_rows.append((blk["year"], r))
+        total = len(flat_rows)
+        out = []
+        for idx, (blk_yr, row_items) in enumerate(flat_rows):
+            yr = blk_yr if blk_yr is not None else (current_year - ((total - 1 - idx) // 52))
+            for num, lbl in row_items:
+                out.append((num, re.sub(r"\(202[0-9]\)", f"({yr})", lbl)))
+        return out
+
+    known_years = {b["year"] for b in blocks if b["year"] is not None}
+
+    if len(known_years) >= 2:
+        # Multi-tahun terdeteksi (misal 2026 di atas, 2025/2024 di bawah):
+        # Selalu urutkan blok tahun menaik (lama -> terbaru)
+        dated_blocks = [b for b in blocks if b["year"] is not None]
+        sorted_blocks = sorted(dated_blocks, key=lambda b: b["year"])
+        cand_asc = flatten_blocks(sorted_blocks, reverse_rows_in_block=False)
+        cand_desc = flatten_blocks(sorted_blocks, reverse_rows_in_block=True)
+
+        if existing_entries and len(existing_entries) >= 10:
+            ok_a, ex_a = compare_tail_sequences(cand_asc, existing_entries)
+            ok_d, ex_d = compare_tail_sequences(cand_desc, existing_entries)
+            if ok_a and not ok_d:
+                return cand_asc
+            if ok_d and not ok_a:
+                return cand_desc
+            if ok_a and ok_d:
+                return cand_asc if ex_a >= ex_d else cand_desc
+
+        # Deteksi posisi minggu berjalan yang belum penuh pada blok tahun terbaru
+        newest_rows = sorted_blocks[-1]["rows"]
+        if len(newest_rows) >= 2:
+            if len(newest_rows[0]) < len(newest_rows[-1]):
+                return cand_desc
+            if len(newest_rows[-1]) < len(newest_rows[0]):
+                return cand_asc
+
+        return cand_asc if spec["newest_bottom"] else cand_desc
+
+    # Tanpa pemisah multi-tahun: uji arah terbaru-di-bawah vs terbaru-di-atas
+    cand_bottom = flatten_blocks(blocks, reverse_rows_in_block=False)
+    cand_top = flatten_blocks(list(reversed(blocks)), reverse_rows_in_block=True)
+
+    if existing_entries and len(existing_entries) >= 10:
+        ok_b, ex_b = compare_tail_sequences(cand_bottom, existing_entries)
+        ok_t, ex_t = compare_tail_sequences(cand_top, existing_entries)
+        if ok_b and not ok_t:
+            return cand_bottom
+        if ok_t and not ok_b:
+            return cand_top
+        if ok_b and ok_t:
+            return cand_bottom if ex_b >= ex_t else cand_top
+
+    all_rows = [r for b in blocks for r in b["rows"]]
+    if len(all_rows) >= 2:
+        if len(all_rows[0]) < len(all_rows[-1]):
+            return cand_top
+        if len(all_rows[-1]) < len(all_rows[0]):
+            return cand_bottom
+
+    return cand_bottom if spec["newest_bottom"] else cand_top
+
+
+def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
     dated_rows = []
-    undated_rows = []
+    undated_blocks = []
     vertical_rows = []
     current_year = datetime.now(WIB).year
     is_macau = spec["id"] == "ttm"
@@ -705,7 +814,11 @@ def parse_all_table_draws(raw_content: str, spec: dict):
                         headers = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in cells]
 
                 is_multi_col = max_cols >= 5
-                active_yr = extract_year(near_title) or current_year
+                table_yr = extract_year(near_title)
+                active_yr = table_yr or current_year
+                current_block = {"year": table_yr, "rows": []}
+                table_dated_rows = []
+                table_vertical_rows = []
 
                 for tr in trs:
                     cells = tr.find_all(["td", "th"])
@@ -720,8 +833,14 @@ def parse_all_table_draws(raw_content: str, spec: dict):
                         continue
 
                     yr_m = re.search(r"\b(202[0-9])\b", plain_row)
-                    if len(cells) <= 2 and yr_m and not contains_full_date(plain_row) and len(plain_row) <= 28:
-                        active_yr = int(yr_m.group(1))
+                    if len(cells) <= 2 and yr_m and not contains_full_date(plain_row) and len(plain_row) <= 65:
+                        detected_y = int(yr_m.group(1))
+                        if current_block["rows"]:
+                            undated_blocks.append(current_block)
+                            current_block = {"year": detected_y, "rows": []}
+                        else:
+                            current_block["year"] = detected_y
+                        active_yr = detected_y
                         continue
 
                     if is_header_row(plain_row):
@@ -729,7 +848,7 @@ def parse_all_table_draws(raw_content: str, spec: dict):
 
                     cell_texts = [c.get_text(" ", strip=True) for c in cells]
                     if is_multi_col:
-                        rdt, items = extract_calendar_row(
+                        rdt, row_yr, items = extract_calendar_row(
                             cell_texts, headers, active_yr, max_cols, is_macau=is_macau, is_sgp=is_sgp
                         )
                         if not items:
@@ -737,39 +856,70 @@ def parse_all_table_draws(raw_content: str, spec: dict):
                         if not is_macau and rdt is not None and len(items) >= 2:
                             continue
                         if rdt is not None:
-                            dated_rows.append((rdt, items))
+                            table_dated_rows.append((rdt, items))
                         else:
-                            undated_rows.append(items)
+                            if row_yr is not None and current_block["year"] != row_yr:
+                                if current_block["rows"]:
+                                    undated_blocks.append(current_block)
+                                    current_block = {"year": row_yr, "rows": []}
+                                else:
+                                    current_block["year"] = row_yr
+                                active_yr = row_yr
+                            current_block["rows"].append(items)
                     elif 2 <= len(cell_texts) <= 4:
                         v = extract_vertical_row(cell_texts, active_yr)
                         if v:
-                            vertical_rows.append(v)
+                            table_vertical_rows.append(v)
+
+                if current_block["rows"]:
+                    undated_blocks.append(current_block)
+                if len(table_dated_rows) >= 2 and table_dated_rows[0][0] > table_dated_rows[-1][0]:
+                    table_dated_rows.reverse()
+                dated_rows.extend(table_dated_rows)
+                if len(table_vertical_rows) >= 2:
+                    f_dt, f_p, _ = table_vertical_rows[0]
+                    l_dt, l_p, _ = table_vertical_rows[-1]
+                    if f_dt and l_dt and f_dt > l_dt:
+                        table_vertical_rows.reverse()
+                    elif f_p is not None and l_p is not None and f_p > l_p:
+                        table_vertical_rows.reverse()
+                vertical_rows.extend(table_vertical_rows)
         except Exception:
             pass
 
-    if not dated_rows and not undated_rows and not vertical_rows:
+    if not dated_rows and not undated_blocks and not vertical_rows:
         skip_sec = False
         in_multi = False
         max_cols = 7
         md_headers = []
         active_yr = current_year
+        md_block = {"year": None, "rows": []}
+        md_dated = []
+        md_vertical = []
+
         for line in raw_content.splitlines():
             clean = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", line)
             clean = re.sub(r"https?://\S+", " ", clean).strip()
             if not clean:
                 continue
             if "|" not in clean:
-                if len(clean) < 75:
+                if len(clean) < 85:
                     low = clean.lower()
                     exp_pools = not spec["must_lotto"] and "pools" in low
                     has_bad = not exp_pools and any(w in low for w in spec["reject_heading"])
                     if has_bad or "hari ini" in low:
                         skip_sec = True
                         in_multi = False
-                    elif any(w in low for w in ["data ", "keluaran ", "paito "]):
-                        skip_sec = False
+                    else:
+                        if any(w in low for w in ["data ", "keluaran ", "paito ", "tahun "]):
+                            skip_sec = False
                         y = extract_year(clean)
-                        if y:
+                        if y and not contains_full_date(clean):
+                            if md_block["rows"]:
+                                undated_blocks.append(md_block)
+                                md_block = {"year": y, "rows": []}
+                            else:
+                                md_block["year"] = y
                             active_yr = y
                 continue
             if skip_sec or "---" in clean:
@@ -796,7 +946,7 @@ def parse_all_table_draws(raw_content: str, spec: dict):
                 bool(re.search(r"[A-Za-z]{2,6}\s*-\s*\d{3,5}", joined)) or contains_full_date(joined)
             )
             if in_multi and not looks_3col:
-                rdt, items = extract_calendar_row(
+                rdt, row_yr, items = extract_calendar_row(
                     parts, md_headers, active_yr, max_cols, is_macau=is_macau, is_sgp=is_sgp
                 )
                 if not items:
@@ -804,21 +954,42 @@ def parse_all_table_draws(raw_content: str, spec: dict):
                 if not is_macau and rdt is not None and len(items) >= 2:
                     continue
                 if rdt is not None:
-                    dated_rows.append((rdt, items))
+                    md_dated.append((rdt, items))
                 else:
-                    undated_rows.append(items)
+                    if row_yr is not None and md_block["year"] != row_yr:
+                        if md_block["rows"]:
+                            undated_blocks.append(md_block)
+                            md_block = {"year": row_yr, "rows": []}
+                        else:
+                            md_block["year"] = row_yr
+                        active_yr = row_yr
+                    md_block["rows"].append(items)
             elif 2 <= len(parts) <= 4:
                 v = extract_vertical_row(parts, active_yr)
                 if v:
-                    vertical_rows.append(v)
+                    md_vertical.append(v)
 
-    if not dated_rows and not undated_rows and not vertical_rows and not is_macau:
+        if md_block["rows"]:
+            undated_blocks.append(md_block)
+        if len(md_dated) >= 2 and md_dated[0][0] > md_dated[-1][0]:
+            md_dated.reverse()
+        dated_rows.extend(md_dated)
+        if len(md_vertical) >= 2:
+            f_dt, f_p, _ = md_vertical[0]
+            l_dt, l_p, _ = md_vertical[-1]
+            if f_dt and l_dt and f_dt > l_dt:
+                md_vertical.reverse()
+            elif f_p is not None and l_p is not None and f_p > l_p:
+                md_vertical.reverse()
+        vertical_rows.extend(md_vertical)
+
+    if not dated_rows and not undated_blocks and not vertical_rows and not is_macau:
         uni = extract_universal_rows(raw_content, current_year)
         if len(uni) >= 3:
-            undated_rows.extend(uni)
+            undated_blocks.append({"year": None, "rows": uni})
 
     if len(dated_rows) >= 3:
-        ordered = list(reversed(dated_rows)) if dated_rows[0][0] > dated_rows[-1][0] else dated_rows
+        ordered = sorted(dated_rows, key=lambda x: x[0])
         out = []
         max_dt = None
         for rdt, items in ordered:
@@ -827,59 +998,27 @@ def parse_all_table_draws(raw_content: str, spec: dict):
             out.extend(items)
         return out, max_dt
 
-    if len(undated_rows) >= 3:
-        total = len(undated_rows)
-        out = []
-        if spec["newest_bottom"]:
-            for r in range(total):
-                est_yr = current_year - ((total - 1 - r) // 52)
-                for num, lbl in undated_rows[r]:
-                    out.append((num, re.sub(r"\(202[0-9]\)", f"({est_yr})", lbl)))
-        else:
-            for r in range(total - 1, -1, -1):
-                est_yr = current_year - (r // 52)
-                for num, lbl in undated_rows[r]:
-                    out.append((num, re.sub(r"\(202[0-9]\)", f"({est_yr})", lbl)))
-        return out, None
+    undated_out = build_chronological_undated(
+        undated_blocks, spec, current_year, existing_entries=existing_entries
+    )
+    if undated_out:
+        return undated_out, None
 
     if len(vertical_rows) >= 5:
-        first_dt, first_p, _ = vertical_rows[0]
-        last_dt, last_p, _ = vertical_rows[-1]
-        newest_top = False
-        if first_dt and last_dt and first_dt != last_dt:
-            newest_top = first_dt > last_dt
-        elif first_p is not None and last_p is not None and first_p != last_p:
-            newest_top = first_p > last_p
-        ordered = list(reversed(vertical_rows)) if newest_top else vertical_rows
+        if all(r[0] is not None for r in vertical_rows):
+            ordered = sorted(vertical_rows, key=lambda x: x[0])
+        elif all(r[1] is not None for r in vertical_rows):
+            ordered = sorted(vertical_rows, key=lambda x: x[1])
+        else:
+            dated_part = [r for r in vertical_rows if r[0] is not None]
+            if len(dated_part) >= max(5, len(vertical_rows) // 2):
+                ordered = sorted(dated_part, key=lambda x: x[0])
+            else:
+                ordered = vertical_rows
         max_dt = max((r[0] for r in ordered if r[0]), default=None)
         return [r[2] for r in ordered], max_dt
 
     return [], None
-
-
-def matches_forbidden_tail(draws, forbidden_tail):
-    if len(forbidden_tail) < 3 or len(draws) < 3:
-        return False
-    tail3 = [x[0] for x in draws[-3:]]
-    if sum(1 for a, b in zip(tail3, forbidden_tail) if a == b) >= 2:
-        return True
-    tail5 = [x[0] for x in draws[-5:]]
-    return sum(1 for x in forbidden_tail if x in tail5) >= 3
-
-
-def compare_tail_sequences(list_a, list_b):
-    if len(list_a) < 4 or len(list_b) < 4:
-        return False, 0
-    tail_a = list_a[-200:]
-    tail_b = list_b[-25:]
-    for b_idx in range(len(tail_b) - 2, max(-1, len(tail_b) - 13), -1):
-        n1, n2 = tail_b[b_idx][0], tail_b[b_idx + 1][0]
-        for a_idx in range(len(tail_a) - 2, -1, -1):
-            if tail_a[a_idx][0] == n1 and tail_a[a_idx + 1][0] == n2:
-                rem_a = (len(tail_a) - 1) - (a_idx + 1)
-                rem_b = (len(tail_b) - 1) - (b_idx + 1)
-                return True, rem_a - rem_b
-    return False, 0
 
 
 def stitch_history(long_hist, fresh_tail):
@@ -1018,7 +1157,7 @@ def sync_single_market(
         raw = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
         if not raw:
             continue
-        draws, latest_dt = parse_all_table_draws(raw, spec)
+        draws, latest_dt = parse_all_table_draws(raw, spec, existing_entries=existing_entries)
         if len(draws) < 10:
             continue
         if matches_forbidden_tail(draws, forbidden_tail):
@@ -1027,8 +1166,6 @@ def sync_single_market(
         valid_candidates.append({"url": url, "draws": draws, "latest_date": latest_dt})
         tried_hosts.add(host)
 
-        # Hanya berhenti cepat jika sudah menemukan angka BARU dibanding data.json
-        # dan terkonfirmasi oleh minimal 2 domain berbeda.
         has_fresh_draw = False
         if existing_entries and len(existing_entries) >= 10:
             for c in valid_candidates:
@@ -1182,7 +1319,7 @@ def main():
             stage1_candidates[m_id] = cands
 
     # =========================================================================
-    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / < 2 Situs & Belum Update)
+    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / kurang dari 2 situs & belum update)
     # =========================================================================
     def needs_stage2(spec):
         m_id = spec["id"]

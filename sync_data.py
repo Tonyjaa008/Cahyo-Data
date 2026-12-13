@@ -89,8 +89,8 @@ MARKETS = [
         "newest_bottom": True,
         "urls": [
             "https://datatogellengkap.info/data-hongkong-lotto/",
-            "https://datakeluaran7.com/data-hk-lotto/",
             "https://datakeluaran7.com/data-hongkong-lotto/",
+            "https://datakeluaran7.com/data-hk-lotto/",
             "https://datakeluaran.org/data-hk-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
             "https://paitowarna4d.com/data-hk-lotto/",
@@ -109,10 +109,10 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-hongkong/",
             "https://datatogellengkap.info/data-hongkong-pools/",
-            "https://datakeluaran7.com/data-hk/",
+            "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran7.com/data-hk-pools/",
+            "https://datakeluaran7.com/data-hk/",
             "https://datakeluaran.org/data-hk-pools/",
             "https://datakeluaran.org/data-hk/",
             "https://tabelpaito.com/data-keluaran-hk-pools/",
@@ -507,6 +507,19 @@ def extract_year(text: str):
     return int(ms[-1]) if ms else None
 
 
+def is_year_separator_row(plain_row: str):
+    if not plain_row or len(plain_row) > 80 or contains_full_date(plain_row):
+        return None
+    nums4 = re.findall(r"\b(\d{4})\b", plain_row)
+    if not nums4:
+        return None
+    years = [int(n) for n in nums4 if 2020 <= int(n) <= 2030]
+    non_years = [int(n) for n in nums4 if int(n) < 2020 or int(n) > 2030]
+    if years and not non_years:
+        return years[-1]
+    return None
+
+
 def extract_clean_4d(raw_cell: str):
     s = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", raw_cell)
     s = re.sub(r"https?://\S+", " ", s)
@@ -534,28 +547,44 @@ def extract_clean_4d(raw_cell: str):
     return matches[-1]
 
 
-def get_prev_title(tbl) -> str:
+def get_prev_heading_and_year(tbl):
+    heading_title = ""
+    found_year = None
+
     cap = tbl.find("caption")
-    if cap and cap.get_text(strip=True):
-        return cap.get_text(" ", strip=True)
+    if cap:
+        cap_txt = cap.get_text(" ", strip=True)
+        if cap_txt:
+            heading_title = cap_txt
+            found_year = extract_year(cap_txt)
+
     node = tbl
     for _ in range(3):
         if node is None:
             break
         prev = node.find_previous_sibling()
         steps = 0
-        while prev and steps < 3:
+        while prev and steps < 5:
+            tag_name = getattr(prev, "name", "") or ""
             txt = prev.get_text(" ", strip=True)
-            if txt and len(txt) < 120:
-                return txt
+            if txt and len(txt) < 160:
+                if not heading_title and tag_name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                    heading_title = txt
+                if found_year is None and not contains_full_date(txt):
+                    y = extract_year(txt)
+                    if y:
+                        found_year = y
+            if heading_title and found_year is not None:
+                return heading_title, found_year
             prev = prev.find_previous_sibling()
             steps += 1
         parent = node.parent
-        if parent is not None and getattr(parent, "name", None) in ("div", "figure", "section", "article"):
+        if parent is not None and getattr(parent, "name", None) in ("div", "figure", "section", "article", "main"):
             node = parent
         else:
             break
-    return ""
+
+    return heading_title, found_year
 
 
 def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False, is_sgp=False):
@@ -681,11 +710,38 @@ def compare_tail_sequences(list_a, list_b):
     return False, 0
 
 
+def infer_missing_block_years(blocks, current_year):
+    out = [{"year": b["year"], "rows": b["rows"]} for b in blocks]
+    known = [(i, b["year"]) for i, b in enumerate(out) if b["year"] is not None]
+    if not known:
+        return out
+
+    # Deteksi arah tahun (turun = terbaru di atas, naik = terbaru di bawah)
+    descending = True
+    if len(known) >= 2:
+        descending = known[0][1] > known[-1][1]
+    elif known[0][0] == 0 and known[0][1] >= current_year:
+        descending = True
+    elif known[0][0] == len(out) - 1 and known[0][1] >= current_year:
+        descending = False
+
+    for i, b in enumerate(out):
+        if b["year"] is not None:
+            continue
+        nearest_idx, nearest_yr = min(known, key=lambda kv: abs(kv[0] - i))
+        delta = i - nearest_idx
+        est = nearest_yr - delta if descending else nearest_yr + delta
+        b["year"] = min(current_year, max(2020, est))
+    return out
+
+
 def build_chronological_undated(undated_blocks, spec, current_year, existing_entries=None):
-    blocks = [b for b in undated_blocks if b["rows"]]
-    total_rows = sum(len(b["rows"]) for b in blocks)
+    raw_blocks = [b for b in undated_blocks if b["rows"]]
+    total_rows = sum(len(b["rows"]) for b in raw_blocks)
     if total_rows < 3:
         return []
+
+    blocks = infer_missing_block_years(raw_blocks, current_year)
 
     def flatten_blocks(ordered_blocks, reverse_rows_in_block: bool):
         flat_rows = []
@@ -701,58 +757,61 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
                 out.append((num, re.sub(r"\(202[0-9]\)", f"({yr})", lbl)))
         return out
 
+    # Bangun seluruh kemungkinan arah urutan tabel & baris:
+    # 1) tabel lama->baru, baris atas->bawah
+    # 2) tabel dibalik (tahun terbaru di atas -> ditaruh akhir), baris tetap atas->bawah
+    # 3) tabel dibalik, baris ikut dibalik (terbaru di paling atas)
+    # 4) tabel asli, baris dibalik
+    # 5) jika multi-tahun terbaca: diurutkan eksplisit berdasarkan tahun menaik
+    candidates = [
+        ("orig_asc", flatten_blocks(blocks, False)),
+        ("rev_blk_asc_row", flatten_blocks(list(reversed(blocks)), False)),
+        ("rev_blk_desc_row", flatten_blocks(list(reversed(blocks)), True)),
+        ("orig_desc", flatten_blocks(blocks, True)),
+    ]
+
     known_years = {b["year"] for b in blocks if b["year"] is not None}
-
+    sorted_blocks = None
     if len(known_years) >= 2:
-        # Multi-tahun terdeteksi (misal 2026 di atas, 2025/2024 di bawah):
-        # Selalu urutkan blok tahun menaik (lama -> terbaru)
-        dated_blocks = [b for b in blocks if b["year"] is not None]
-        sorted_blocks = sorted(dated_blocks, key=lambda b: b["year"])
-        cand_asc = flatten_blocks(sorted_blocks, reverse_rows_in_block=False)
-        cand_desc = flatten_blocks(sorted_blocks, reverse_rows_in_block=True)
+        sorted_blocks = sorted(blocks, key=lambda b: b["year"] or 0)
+        candidates.insert(0, ("yr_sorted_asc", flatten_blocks(sorted_blocks, False)))
+        candidates.insert(1, ("yr_sorted_desc", flatten_blocks(sorted_blocks, True)))
 
-        if existing_entries and len(existing_entries) >= 10:
-            ok_a, ex_a = compare_tail_sequences(cand_asc, existing_entries)
-            ok_d, ex_d = compare_tail_sequences(cand_desc, existing_entries)
-            if ok_a and not ok_d:
-                return cand_asc
-            if ok_d and not ok_a:
-                return cand_desc
-            if ok_a and ok_d:
-                return cand_asc if ex_a >= ex_d else cand_desc
+    # Jika ada riwayat mapan di data.json, pilih orientasi yang nyambung & paling baru
+    if existing_entries and len(existing_entries) >= 10:
+        best_match = None
+        best_rank = None
+        for _, cand in candidates:
+            ok, extra = compare_tail_sequences(cand, existing_entries)
+            if ok:
+                rank = (1 if extra >= 0 else 0, extra, len(cand))
+                if best_rank is None or rank > best_rank:
+                    best_rank = rank
+                    best_match = cand
+        if best_match is not None:
+            return best_match
 
-        # Deteksi posisi minggu berjalan yang belum penuh pada blok tahun terbaru
+    # Fallback tanpa kecocokan riwayat: pakai urutan tahun + minggu berjalan yang belum penuh
+    if sorted_blocks is not None:
         newest_rows = sorted_blocks[-1]["rows"]
         if len(newest_rows) >= 2:
             if len(newest_rows[0]) < len(newest_rows[-1]):
-                return cand_desc
+                return flatten_blocks(sorted_blocks, True)
             if len(newest_rows[-1]) < len(newest_rows[0]):
-                return cand_asc
+                return flatten_blocks(sorted_blocks, False)
+        return flatten_blocks(sorted_blocks, not spec["newest_bottom"])
 
-        return cand_asc if spec["newest_bottom"] else cand_desc
+    # Cek apakah blok pertama (paling atas) memiliki baris minggu berjalan yang belum penuh
+    first_blk = blocks[0]["rows"]
+    last_blk = blocks[-1]["rows"]
+    if len(blocks) >= 2 and len(first_blk) >= 2 and len(first_blk[-1]) < len(first_blk[0]):
+        return flatten_blocks(list(reversed(blocks)), False)
+    if len(blocks) >= 2 and len(first_blk) >= 2 and len(first_blk[0]) < len(first_blk[-1]):
+        return flatten_blocks(list(reversed(blocks)), True)
+    if len(last_blk) >= 2 and len(last_blk[-1]) < len(last_blk[0]):
+        return flatten_blocks(blocks, False)
 
-    # Tanpa pemisah multi-tahun: uji arah terbaru-di-bawah vs terbaru-di-atas
-    cand_bottom = flatten_blocks(blocks, reverse_rows_in_block=False)
-    cand_top = flatten_blocks(list(reversed(blocks)), reverse_rows_in_block=True)
-
-    if existing_entries and len(existing_entries) >= 10:
-        ok_b, ex_b = compare_tail_sequences(cand_bottom, existing_entries)
-        ok_t, ex_t = compare_tail_sequences(cand_top, existing_entries)
-        if ok_b and not ok_t:
-            return cand_bottom
-        if ok_t and not ok_b:
-            return cand_top
-        if ok_b and ok_t:
-            return cand_bottom if ex_b >= ex_t else cand_top
-
-    all_rows = [r for b in blocks for r in b["rows"]]
-    if len(all_rows) >= 2:
-        if len(all_rows[0]) < len(all_rows[-1]):
-            return cand_top
-        if len(all_rows[-1]) < len(all_rows[0]):
-            return cand_bottom
-
-    return cand_bottom if spec["newest_bottom"] else cand_top
+    return flatten_blocks(blocks, False) if spec["newest_bottom"] else flatten_blocks(list(reversed(blocks)), True)
 
 
 def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
@@ -782,7 +841,7 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
             title_txt = title_el.get_text(" ", strip=True).lower() if title_el else ""
             if title_txt:
                 if spec["must_lotto"]:
-                    if "lotto" not in title_txt and "loto" not in title_txt:
+                    if not any(w in title_txt for w in ["lotto", "loto", "hk toto", "toto hk", "hktoto"]):
                         return [], None
                 elif not allow_lotto:
                     is_wrong_lotto = (
@@ -797,7 +856,8 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                 if len(trs) < 2:
                     continue
 
-                near_title = get_prev_title(tbl).lower()
+                near_heading, table_yr = get_prev_heading_and_year(tbl)
+                near_title = near_heading.lower()
                 if near_title:
                     explicit_pools = not spec["must_lotto"] and "pools" in near_title
                     if not explicit_pools and any(w in near_title for w in spec["reject_heading"]):
@@ -814,7 +874,6 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                         headers = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in cells]
 
                 is_multi_col = max_cols >= 5
-                table_yr = extract_year(near_title)
                 active_yr = table_yr or current_year
                 current_block = {"year": table_yr, "rows": []}
                 table_dated_rows = []
@@ -832,15 +891,14 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                     if any(w in low_row for w in bad_row_tokens):
                         continue
 
-                    yr_m = re.search(r"\b(202[0-9])\b", plain_row)
-                    if len(cells) <= 2 and yr_m and not contains_full_date(plain_row) and len(plain_row) <= 65:
-                        detected_y = int(yr_m.group(1))
+                    sep_yr = is_year_separator_row(plain_row)
+                    if sep_yr is not None:
                         if current_block["rows"]:
                             undated_blocks.append(current_block)
-                            current_block = {"year": detected_y, "rows": []}
+                            current_block = {"year": sep_yr, "rows": []}
                         else:
-                            current_block["year"] = detected_y
-                        active_yr = detected_y
+                            current_block["year"] = sep_yr
+                        active_yr = sep_yr
                         continue
 
                     if is_header_row(plain_row):
@@ -1122,7 +1180,7 @@ def sync_single_market(
     forbidden_tail=None,
     allow_proxies=True,
     pre_candidates=None,
-    max_new_host_attempts=None,
+    max_new_url_attempts=None,
 ):
     forbidden_tail = forbidden_tail or []
     if existing_entries:
@@ -1132,51 +1190,73 @@ def sync_single_market(
             existing_entries = []
 
     candidate_urls = []
-    if saved_winner_url and saved_winner_url.startswith("http"):
-        candidate_urls.append(saved_winner_url)
+    # Urutan spec["urls"] didahulukan sebelum saved_winner_url lama agar tidak terkunci pada situs yang melambat
     for u in discovered_urls.get(spec["id"], []) + spec["urls"]:
         if u and u not in candidate_urls:
             candidate_urls.append(u)
+    if saved_winner_url and saved_winner_url.startswith("http") and saved_winner_url not in candidate_urls:
+        candidate_urls.append(saved_winner_url)
 
     valid_candidates = list(pre_candidates) if pre_candidates else []
-    tried_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in valid_candidates}
+    tried_urls = {c["url"] for c in valid_candidates}
+    host_valid_counts = {}
+    host_has_fresh = set()
+    for c in valid_candidates:
+        h = urllib.parse.urlparse(c["url"]).netloc
+        host_valid_counts[h] = host_valid_counts.get(h, 0) + 1
+        if existing_entries and len(existing_entries) >= 10:
+            ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries)
+            if ok_e and ex_e > 0:
+                host_has_fresh.add(h)
+
     is_macau = spec["id"] == "ttm"
-    new_host_attempts = 0
-    attempted_hosts = set(tried_hosts)
+    new_url_attempts = 0
+    diag_notes = []
 
     for url in candidate_urls:
-        host = urllib.parse.urlparse(url).netloc
-        if host in tried_hosts:
+        if url in tried_urls:
             continue
-        if max_new_host_attempts is not None and host not in attempted_hosts:
-            if new_host_attempts >= max_new_host_attempts:
-                break
-            attempted_hosts.add(host)
-            new_host_attempts += 1
+        host = urllib.parse.urlparse(url).netloc
+        # Lewati path lain pada domain yang sama jika domain itu sudah memberi angka baru,
+        # atau sudah memberi 2 kandidat valid
+        if host in host_has_fresh or host_valid_counts.get(host, 0) >= 2:
+            continue
+        if max_new_url_attempts is not None and new_url_attempts >= max_new_url_attempts:
+            break
+
+        tried_urls.add(url)
+        new_url_attempts += 1
 
         raw = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
         if not raw:
             continue
         draws, latest_dt = parse_all_table_draws(raw, spec, existing_entries=existing_entries)
         if len(draws) < 10:
+            diag_notes.append(f"{host}:kosong")
             continue
         if matches_forbidden_tail(draws, forbidden_tail):
+            diag_notes.append(f"{host}:lotto-skip")
             continue
 
         valid_candidates.append({"url": url, "draws": draws, "latest_date": latest_dt})
-        tried_hosts.add(host)
+        host_valid_counts[host] = host_valid_counts.get(host, 0) + 1
+        diag_notes.append(f"{host}={draws[-1][0]}")
 
         has_fresh_draw = False
         if existing_entries and len(existing_entries) >= 10:
+            ok_e, ex_e = compare_tail_sequences(draws, existing_entries)
+            if ok_e and ex_e > 0:
+                host_has_fresh.add(host)
             for c in valid_candidates:
-                ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries)
-                if ok_e and ex_e > 0:
+                ok_c, ex_c = compare_tail_sequences(c["draws"], existing_entries)
+                if ok_c and ex_c > 0:
                     has_fresh_draw = True
                     break
         else:
             has_fresh_draw = True
 
-        if len(valid_candidates) >= 2 and has_fresh_draw:
+        distinct_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in valid_candidates}
+        if len(distinct_hosts) >= 2 and has_fresh_draw:
             has_pair_match = False
             for i in range(len(valid_candidates)):
                 for j in range(i + 1, len(valid_candidates)):
@@ -1189,11 +1269,11 @@ def sync_single_market(
             if has_pair_match and (is_macau or max_len >= 300):
                 break
 
-        if len(valid_candidates) >= 4:
+        if len(distinct_hosts) >= 4:
             break
 
     if not valid_candidates:
-        return existing_entries, "cache", saved_winner_url, False, []
+        return existing_entries, "cache", saved_winner_url, False, [], diag_notes
 
     consensus, winner_url, verified_majority = select_best_consensus(
         valid_candidates, spec, existing_entries=existing_entries
@@ -1201,33 +1281,33 @@ def sync_single_market(
     winner_host = urllib.parse.urlparse(winner_url).netloc or "situs"
 
     if not existing_entries:
-        return consensus, winner_host, winner_url, True, valid_candidates
+        return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
 
     if len(existing_entries) < 500 and len(consensus) >= 1000:
         ok_rec, extra_rec = compare_tail_sequences(consensus, existing_entries)
         if ok_rec and extra_rec >= 0:
-            return consensus, winner_host, winner_url, True, valid_candidates
+            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
         if ok_rec and extra_rec < 0:
-            return stitch_history(consensus, existing_entries), winner_host, winner_url, True, valid_candidates
+            return stitch_history(consensus, existing_entries), winner_host, winner_url, True, valid_candidates, diag_notes
 
     ok_mem, extra_in_consensus = compare_tail_sequences(consensus, existing_entries)
 
     if not ok_mem:
         if verified_majority or len(existing_entries) < 30:
-            return consensus, winner_host, winner_url, True, valid_candidates
-        return existing_entries, f"ditahan ({winner_host})", "", True, valid_candidates
+            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
+        return existing_entries, f"ditahan ({winner_host})", "", True, valid_candidates, diag_notes
 
     if extra_in_consensus < 0:
-        return existing_entries, f"cache-terbaru ({winner_host})", winner_url, True, valid_candidates
+        return existing_entries, f"cache-terbaru ({winner_host})", winner_url, True, valid_candidates, diag_notes
 
     if extra_in_consensus == 0:
         if len(consensus) > len(existing_entries) + 10:
-            return consensus, winner_host, winner_url, True, valid_candidates
-        return existing_entries, winner_host, winner_url, True, valid_candidates
+            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
+        return existing_entries, winner_host, winner_url, True, valid_candidates, diag_notes
 
     if len(consensus) >= len(existing_entries):
-        return consensus, winner_host, winner_url, True, valid_candidates
-    return stitch_history(existing_entries, consensus), winner_host, winner_url, True, valid_candidates
+        return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
+    return stitch_history(existing_entries, consensus), winner_host, winner_url, True, valid_candidates, diag_notes
 
 
 def load_existing_data(path="data.json"):
@@ -1260,6 +1340,7 @@ def main():
     winner_urls = {}
     live_ok = {}
     stage1_candidates = {}
+    diag_map = {}
 
     def get_clean_saved_url(m_id: str) -> str:
         meta_item = old_meta.get(m_id, {})
@@ -1275,22 +1356,23 @@ def main():
 
     def worker_lotto(spec):
         m_id = spec["id"]
-        draws, src, w_url, ok, cands = sync_single_market(
+        draws, src, w_url, ok, cands, notes = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
             saved_winner_url=get_clean_saved_url(m_id),
             allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok, cands
+        return m_id, draws, src, w_url, ok, cands, notes
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for m_id, draws, src, w_url, ok, cands in pool.map(worker_lotto, [sdy_lotto_spec, hk_lotto_spec]):
+        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_lotto, [sdy_lotto_spec, hk_lotto_spec]):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
             stage1_candidates[m_id] = cands
+            diag_map[m_id] = list(notes)
 
     sdy_lotto_tail = [x[0] for x in results["sdy_lotto"][-3:]] if len(results["sdy_lotto"]) >= 3 else []
     hk_lotto_tail = [x[0] for x in results["hk_lotto"][-3:]] if len(results["hk_lotto"]) >= 3 else []
@@ -1300,7 +1382,7 @@ def main():
     def worker_fast(spec):
         m_id = spec["id"]
         forb = hk_lotto_tail if m_id == "hk_pools" else (sdy_lotto_tail if m_id == "sdy_pools" else [])
-        draws, src, w_url, ok, cands = sync_single_market(
+        draws, src, w_url, ok, cands, notes = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
@@ -1308,18 +1390,19 @@ def main():
             forbidden_tail=forb,
             allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok, cands
+        return m_id, draws, src, w_url, ok, cands, notes
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for m_id, draws, src, w_url, ok, cands in pool.map(worker_fast, other_specs):
+        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_fast, other_specs):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
             stage1_candidates[m_id] = cands
+            diag_map[m_id] = list(notes)
 
     # =========================================================================
-    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / kurang dari 2 situs & belum update)
+    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / < 3 Domain & Belum Update)
     # =========================================================================
     def needs_stage2(spec):
         m_id = spec["id"]
@@ -1336,7 +1419,8 @@ def main():
             or curr_draws[-1][0] != prev_draws[-1][0]
             or len(curr_draws) != len(prev_draws)
         )
-        if not has_new and len(stage1_candidates.get(m_id, [])) < 2:
+        distinct_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in stage1_candidates.get(m_id, [])}
+        if not has_new and len(distinct_hosts) < 3:
             return True
         return False
 
@@ -1354,8 +1438,8 @@ def main():
             h_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
             forb = h_tail if m_id == "hk_pools" else (s_tail if m_id == "sdy_pools" else [])
             pre_cands = stage1_candidates.get(m_id, [])
-            max_extra = 2 if pre_cands else 4
-            draws, src, w_url, ok, _ = sync_single_market(
+            max_extra = 3 if pre_cands else 5
+            draws, src, w_url, ok, _, notes = sync_single_market(
                 spec,
                 discovered,
                 results.get(m_id) or existing.get(m_id, []),
@@ -1363,13 +1447,14 @@ def main():
                 forbidden_tail=forb,
                 allow_proxies=True,
                 pre_candidates=pre_cands,
-                max_new_host_attempts=max_extra,
+                max_new_url_attempts=max_extra,
             )
-            return m_id, draws, src, w_url, ok
+            return m_id, draws, src, w_url, ok, notes
 
         if lotto_retries:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                for m_id, draws, src, w_url, ok in pool.map(worker_retry, lotto_retries):
+                for m_id, draws, src, w_url, ok, notes in pool.map(worker_retry, lotto_retries):
+                    diag_map.setdefault(m_id, []).extend(notes)
                     if ok or not results.get(m_id):
                         results[m_id] = draws
                         sources[m_id] = src
@@ -1378,7 +1463,8 @@ def main():
 
         if other_retries:
             with ThreadPoolExecutor(max_workers=4) as pool:
-                for m_id, draws, src, w_url, ok in pool.map(worker_retry, other_retries):
+                for m_id, draws, src, w_url, ok, notes in pool.map(worker_retry, other_retries):
+                    diag_map.setdefault(m_id, []).extend(notes)
                     if ok or not results.get(m_id):
                         results[m_id] = draws
                         sources[m_id] = src
@@ -1423,7 +1509,9 @@ def main():
                 "changed_at_wib": now_wib_str if has_new else prev_changed,
                 "status": tag,
             }
-            print(f"[{tag}] {spec['name']}: {len(draws)} periode | Terbaru: {curr_last} ({draws[-1][1]}) [{src}]")
+            notes = diag_map.get(m_id, [])
+            diag_str = f" | cek: {', '.join(notes[:4])}" if notes else ""
+            print(f"[{tag}] {spec['name']}: {len(draws)} periode | Terbaru: {curr_last} ({draws[-1][1]}) [{src}]{diag_str}")
         else:
             print(f"[GAGAL] {spec['name']}: belum ada data")
 

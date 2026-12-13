@@ -109,14 +109,16 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-hongkong-pools/",
             "https://datatogellengkap.info/data-hongkong/",
-            "https://datakeluaran7.com/data-hk-pools/",
             "https://datakeluaran7.com/data-hk/",
             "https://datakeluaran.org/data-hk-pools/",
-            "https://datakeluaran.org/data-hk/",
             "https://tabelpaito.com/data-keluaran-hk-pools/",
             "https://paitowarna4d.com/data-hk-pools/",
+            "https://datatogellengkap.info/data-hongkong-pools/",
+            "https://datakeluaran7.com/data-hk-pools/",
+            "https://datakeluaran.org/data-hk/",
+            "https://tabelpaito.com/data-keluaran-hk/",
+            "https://paitowarna4d.com/data-hk/",
         ],
     },
     {
@@ -241,10 +243,10 @@ MARKETS = [
         "urls": [
             "https://datatogellengkap.info/data-bullseye/",
             "https://datakeluaran7.com/data-keluaran-bullseye/",
-            "https://datakeluaran7.com/data-bullseye/",
             "https://datakeluaran.org/data-bullseye/",
             "https://tabelpaito.com/data-keluaran-bullseye/",
             "https://paitowarna4d.com/data-bullseye/",
+            "https://datakeluaran7.com/data-bullseye/",
         ],
     },
 ]
@@ -372,6 +374,33 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
         except Exception:
             continue
     return None
+
+
+def interleave_urls_by_host(urls):
+    buckets = {}
+    host_order = []
+    for u in urls:
+        if not u:
+            continue
+        h = urllib.parse.urlparse(u).netloc or u
+        if h not in buckets:
+            buckets[h] = []
+            host_order.append(h)
+        if u not in buckets[h]:
+            buckets[h].append(u)
+
+    ordered = []
+    idx = 0
+    while True:
+        added = False
+        for h in host_order:
+            if idx < len(buckets[h]):
+                ordered.append(buckets[h][idx])
+                added = True
+        if not added:
+            break
+        idx += 1
+    return ordered
 
 
 def discover_homepage_links():
@@ -547,44 +576,58 @@ def extract_clean_4d(raw_cell: str):
     return matches[-1]
 
 
-def get_prev_heading_and_year(tbl):
-    heading_title = ""
+def get_local_title_and_year(tbl):
+    """
+    local_title: HANYA caption atau 1-2 sibling tepat sebelum tabel (untuk filter judul),
+                 tidak naik ke elemen luar agar tidak salah baca menu/sidebar.
+    found_year : Boleh naik sampai 3 pembungkus untuk membaca tahun (2024/2025/2026) saja.
+    """
+    local_title = ""
     found_year = None
 
     cap = tbl.find("caption")
     if cap:
         cap_txt = cap.get_text(" ", strip=True)
         if cap_txt:
-            heading_title = cap_txt
+            local_title = cap_txt
             found_year = extract_year(cap_txt)
 
-    node = tbl
-    for _ in range(3):
-        if node is None:
-            break
-        prev = node.find_previous_sibling()
+    if not local_title:
+        prev = tbl.find_previous_sibling()
         steps = 0
-        while prev and steps < 5:
-            tag_name = getattr(prev, "name", "") or ""
+        while prev and steps < 2:
             txt = prev.get_text(" ", strip=True)
-            if txt and len(txt) < 160:
-                if not heading_title and tag_name in ("h1", "h2", "h3", "h4", "h5", "h6"):
-                    heading_title = txt
+            if txt and len(txt) < 110:
+                local_title = txt
                 if found_year is None and not contains_full_date(txt):
+                    found_year = extract_year(txt)
+                break
+            prev = prev.find_previous_sibling()
+            steps += 1
+
+    if found_year is None:
+        node = tbl
+        for _ in range(3):
+            if node is None:
+                break
+            prev = node.find_previous_sibling()
+            steps = 0
+            while prev and steps < 4:
+                txt = prev.get_text(" ", strip=True)
+                if txt and len(txt) < 140 and not contains_full_date(txt):
                     y = extract_year(txt)
                     if y:
                         found_year = y
-            if heading_title and found_year is not None:
-                return heading_title, found_year
-            prev = prev.find_previous_sibling()
-            steps += 1
-        parent = node.parent
-        if parent is not None and getattr(parent, "name", None) in ("div", "figure", "section", "article", "main"):
-            node = parent
-        else:
-            break
+                        return local_title, found_year
+                prev = prev.find_previous_sibling()
+                steps += 1
+            parent = node.parent
+            if parent is not None and getattr(parent, "name", None) in ("div", "figure", "section", "article"):
+                node = parent
+            else:
+                break
 
-    return heading_title, found_year
+    return local_title, found_year
 
 
 def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False, is_sgp=False):
@@ -695,6 +738,15 @@ def matches_forbidden_tail(draws, forbidden_tail):
     return sum(1 for x in forbidden_tail if x in tail5) >= 3
 
 
+def matches_any_forbidden_tail(draws, forbidden_tails):
+    if not forbidden_tails:
+        return False
+    for tail in forbidden_tails:
+        if tail and matches_forbidden_tail(draws, tail):
+            return True
+    return False
+
+
 def compare_tail_sequences(list_a, list_b):
     if len(list_a) < 4 or len(list_b) < 4:
         return False, 0
@@ -716,7 +768,6 @@ def infer_missing_block_years(blocks, current_year):
     if not known:
         return out
 
-    # Deteksi arah tahun (turun = terbaru di atas, naik = terbaru di bawah)
     descending = True
     if len(known) >= 2:
         descending = known[0][1] > known[-1][1]
@@ -757,12 +808,6 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
                 out.append((num, re.sub(r"\(202[0-9]\)", f"({yr})", lbl)))
         return out
 
-    # Bangun seluruh kemungkinan arah urutan tabel & baris:
-    # 1) tabel lama->baru, baris atas->bawah
-    # 2) tabel dibalik (tahun terbaru di atas -> ditaruh akhir), baris tetap atas->bawah
-    # 3) tabel dibalik, baris ikut dibalik (terbaru di paling atas)
-    # 4) tabel asli, baris dibalik
-    # 5) jika multi-tahun terbaca: diurutkan eksplisit berdasarkan tahun menaik
     candidates = [
         ("orig_asc", flatten_blocks(blocks, False)),
         ("rev_blk_asc_row", flatten_blocks(list(reversed(blocks)), False)),
@@ -777,7 +822,6 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
         candidates.insert(0, ("yr_sorted_asc", flatten_blocks(sorted_blocks, False)))
         candidates.insert(1, ("yr_sorted_desc", flatten_blocks(sorted_blocks, True)))
 
-    # Jika ada riwayat mapan di data.json, pilih orientasi yang nyambung & paling baru
     if existing_entries and len(existing_entries) >= 10:
         best_match = None
         best_rank = None
@@ -791,7 +835,6 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
         if best_match is not None:
             return best_match
 
-    # Fallback tanpa kecocokan riwayat: pakai urutan tahun + minggu berjalan yang belum penuh
     if sorted_blocks is not None:
         newest_rows = sorted_blocks[-1]["rows"]
         if len(newest_rows) >= 2:
@@ -801,7 +844,6 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
                 return flatten_blocks(sorted_blocks, False)
         return flatten_blocks(sorted_blocks, not spec["newest_bottom"])
 
-    # Cek apakah blok pertama (paling atas) memiliki baris minggu berjalan yang belum penuh
     first_blk = blocks[0]["rows"]
     last_blk = blocks[-1]["rows"]
     if len(blocks) >= 2 and len(first_blk) >= 2 and len(first_blk[-1]) < len(first_blk[0]):
@@ -831,6 +873,14 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
     elif spec["id"] == "hk_lotto":
         bad_row_tokens = ["sdylt", "sgplt"]
 
+    strict_cross_tokens = [
+        w for w in spec["reject_heading"]
+        if w in (
+            "sdylt", "hklt", "sgplt", "lotto", "loto",
+            "hk toto", "toto hk", "hktoto", "hongkong toto", "toto hongkong",
+        )
+    ]
+
     if any(tag in raw_content.lower() for tag in ("<tr", "<td")):
         try:
             soup = BeautifulSoup(raw_content, "lxml")
@@ -856,12 +906,17 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                 if len(trs) < 2:
                     continue
 
-                near_heading, table_yr = get_prev_heading_and_year(tbl)
+                near_heading, table_yr = get_local_title_and_year(tbl)
                 near_title = near_heading.lower()
                 if near_title:
                     explicit_pools = not spec["must_lotto"] and "pools" in near_title
-                    if not explicit_pools and any(w in near_title for w in spec["reject_heading"]):
-                        continue
+                    has_own_kw = any(kw in near_title for kw in spec["keywords"])
+                    if not explicit_pools:
+                        if has_own_kw:
+                            if any(w in near_title for w in strict_cross_tokens):
+                                continue
+                        elif any(w in near_title for w in spec["reject_heading"]):
+                            continue
 
                 max_cols = 0
                 headers = []
@@ -964,7 +1019,15 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                 if len(clean) < 85:
                     low = clean.lower()
                     exp_pools = not spec["must_lotto"] and "pools" in low
-                    has_bad = not exp_pools and any(w in low for w in spec["reject_heading"])
+                    has_own = any(kw in low for kw in spec["keywords"])
+                    has_bad = (
+                        not exp_pools
+                        and (
+                            any(w in low for w in strict_cross_tokens)
+                            if has_own
+                            else any(w in low for w in spec["reject_heading"])
+                        )
+                    )
                     if has_bad or "hari ini" in low:
                         skip_sec = True
                         in_multi = False
@@ -1046,6 +1109,10 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
         if len(uni) >= 3:
             undated_blocks.append({"year": None, "rows": uni})
 
+    # Evaluasi semua mode tabel (bertanggal, kalender multi-tahun, vertikal)
+    # agar widget kecil (seperti Toto Macau) tidak mengalahkan tabel riwayat utama
+    parsed_modes = []
+
     if len(dated_rows) >= 3:
         ordered = sorted(dated_rows, key=lambda x: x[0])
         out = []
@@ -1054,13 +1121,14 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
             if max_dt is None or rdt > max_dt:
                 max_dt = rdt
             out.extend(items)
-        return out, max_dt
+        if len(out) >= 10:
+            parsed_modes.append(("dated", out, max_dt))
 
     undated_out = build_chronological_undated(
         undated_blocks, spec, current_year, existing_entries=existing_entries
     )
-    if undated_out:
-        return undated_out, None
+    if len(undated_out) >= 10:
+        parsed_modes.append(("undated", undated_out, None))
 
     if len(vertical_rows) >= 5:
         if all(r[0] is not None for r in vertical_rows):
@@ -1073,10 +1141,28 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
                 ordered = sorted(dated_part, key=lambda x: x[0])
             else:
                 ordered = vertical_rows
-        max_dt = max((r[0] for r in ordered if r[0]), default=None)
-        return [r[2] for r in ordered], max_dt
+        v_out = [r[2] for r in ordered]
+        if len(v_out) >= 10:
+            max_dt = max((r[0] for r in ordered if r[0]), default=None)
+            parsed_modes.append(("vertical", v_out, max_dt))
 
-    return [], None
+    if not parsed_modes:
+        return [], None
+    if len(parsed_modes) == 1:
+        return parsed_modes[0][1], parsed_modes[0][2]
+
+    if existing_entries and len(existing_entries) >= 10:
+        matched = []
+        for mode_name, out, dt in parsed_modes:
+            ok, extra = compare_tail_sequences(out, existing_entries)
+            if ok:
+                matched.append((1 if extra >= 0 else 0, extra, len(out), out, dt))
+        if matched:
+            matched.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+            return matched[0][3], matched[0][4]
+
+    parsed_modes.sort(key=lambda x: (len(x[1]), 1 if x[0] == "dated" else 0), reverse=True)
+    return parsed_modes[0][1], parsed_modes[0][2]
 
 
 def stitch_history(long_hist, fresh_tail):
@@ -1177,29 +1263,32 @@ def sync_single_market(
     discovered_urls,
     existing_entries,
     saved_winner_url="",
-    forbidden_tail=None,
+    forbidden_tails=None,
     allow_proxies=True,
     pre_candidates=None,
     max_new_url_attempts=None,
 ):
-    forbidden_tail = forbidden_tail or []
+    forbidden_tails = [t for t in (forbidden_tails or []) if len(t) >= 3]
     if existing_entries:
-        if matches_forbidden_tail(existing_entries, forbidden_tail):
+        if matches_any_forbidden_tail(existing_entries, forbidden_tails):
             existing_entries = []
         elif spec["must_lotto"] and len(existing_entries) > 2000:
             existing_entries = []
 
-    candidate_urls = []
-    # Urutan spec["urls"] didahulukan sebelum saved_winner_url lama agar tidak terkunci pada situs yang melambat
-    for u in discovered_urls.get(spec["id"], []) + spec["urls"]:
-        if u and u not in candidate_urls:
-            candidate_urls.append(u)
-    if saved_winner_url and saved_winner_url.startswith("http") and saved_winner_url not in candidate_urls:
-        candidate_urls.append(saved_winner_url)
+    raw_urls = []
+    for u in spec["urls"] + discovered_urls.get(spec["id"], []):
+        if u and u not in raw_urls:
+            raw_urls.append(u)
+    if saved_winner_url and saved_winner_url.startswith("http") and saved_winner_url not in raw_urls:
+        raw_urls.append(saved_winner_url)
+
+    # Susun bergantian per domain agar 1 domain yang gagal tidak menghabiskan jatah domain lain
+    candidate_urls = interleave_urls_by_host(raw_urls)
 
     valid_candidates = list(pre_candidates) if pre_candidates else []
     tried_urls = {c["url"] for c in valid_candidates}
     host_valid_counts = {}
+    host_fail_counts = {}
     host_has_fresh = set()
     for c in valid_candidates:
         h = urllib.parse.urlparse(c["url"]).netloc
@@ -1217,9 +1306,11 @@ def sync_single_market(
         if url in tried_urls:
             continue
         host = urllib.parse.urlparse(url).netloc
-        # Lewati path lain pada domain yang sama jika domain itu sudah memberi angka baru,
-        # atau sudah memberi 2 kandidat valid
-        if host in host_has_fresh or host_valid_counts.get(host, 0) >= 2:
+        if (
+            host in host_has_fresh
+            or host_valid_counts.get(host, 0) >= 2
+            or host_fail_counts.get(host, 0) >= 2
+        ):
             continue
         if max_new_url_attempts is not None and new_url_attempts >= max_new_url_attempts:
             break
@@ -1229,13 +1320,16 @@ def sync_single_market(
 
         raw = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
         if not raw:
+            host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
             continue
         draws, latest_dt = parse_all_table_draws(raw, spec, existing_entries=existing_entries)
         if len(draws) < 10:
+            host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
             diag_notes.append(f"{host}:kosong")
             continue
-        if matches_forbidden_tail(draws, forbidden_tail):
-            diag_notes.append(f"{host}:lotto-skip")
+        if matches_any_forbidden_tail(draws, forbidden_tails):
+            host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
+            diag_notes.append(f"{host}:silang-skip")
             continue
 
         valid_candidates.append({"url": url, "draws": draws, "latest_date": latest_dt})
@@ -1348,13 +1442,26 @@ def main():
             return ""
         return str(meta_item.get("winner_url", ""))
 
-    # =========================================================================
-    # TAHAP 1: Penarikan Langsung Cepat (curl_cffi, paralel)
-    # =========================================================================
-    sdy_lotto_spec = next(m for m in MARKETS if m["id"] == "sdy_lotto")
-    hk_lotto_spec = next(m for m in MARKETS if m["id"] == "hk_lotto")
+    def build_forbidden_tails(m_id: str):
+        tails = []
+        s_tail = [x[0] for x in results.get("sdy_lotto", [])[-3:]]
+        h_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
+        t_tail = [x[0] for x in results.get("ttm", [])[-3:]]
+        if m_id == "hk_pools" and len(h_tail) >= 3:
+            tails.append(h_tail)
+        if m_id == "sdy_pools" and len(s_tail) >= 3:
+            tails.append(s_tail)
+        if m_id != "ttm" and len(t_tail) >= 3:
+            tails.append(t_tail)
+        return tails
 
-    def worker_lotto(spec):
+    # =========================================================================
+    # TAHAP 1: Tarik SDY Lotto, HK Lotto, & Toto Macau lebih dulu (untuk filter silang)
+    # =========================================================================
+    priority_ids = ("sdy_lotto", "hk_lotto", "ttm")
+    priority_specs = [m for m in MARKETS if m["id"] in priority_ids]
+
+    def worker_priority(spec):
         m_id = spec["id"]
         draws, src, w_url, ok, cands, notes = sync_single_market(
             spec,
@@ -1365,8 +1472,8 @@ def main():
         )
         return m_id, draws, src, w_url, ok, cands, notes
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_lotto, [sdy_lotto_spec, hk_lotto_spec]):
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_priority, priority_specs):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
@@ -1374,20 +1481,16 @@ def main():
             stage1_candidates[m_id] = cands
             diag_map[m_id] = list(notes)
 
-    sdy_lotto_tail = [x[0] for x in results["sdy_lotto"][-3:]] if len(results["sdy_lotto"]) >= 3 else []
-    hk_lotto_tail = [x[0] for x in results["hk_lotto"][-3:]] if len(results["hk_lotto"]) >= 3 else []
-
-    other_specs = [m for m in MARKETS if m["id"] not in ("sdy_lotto", "hk_lotto")]
+    other_specs = [m for m in MARKETS if m["id"] not in priority_ids]
 
     def worker_fast(spec):
         m_id = spec["id"]
-        forb = hk_lotto_tail if m_id == "hk_pools" else (sdy_lotto_tail if m_id == "sdy_pools" else [])
         draws, src, w_url, ok, cands, notes = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
             saved_winner_url=get_clean_saved_url(m_id),
-            forbidden_tail=forb,
+            forbidden_tails=build_forbidden_tails(m_id),
             allow_proxies=False,
         )
         return m_id, draws, src, w_url, ok, cands, notes
@@ -1402,7 +1505,7 @@ def main():
             diag_map[m_id] = list(notes)
 
     # =========================================================================
-    # TAHAP 2: Auto-Retry Paralel (Gagal / Ditahan / < 3 Domain & Belum Update)
+    # TAHAP 2: Auto-Retry Paralel lintas domain + proxy
     # =========================================================================
     def needs_stage2(spec):
         m_id = spec["id"]
@@ -1429,31 +1532,28 @@ def main():
         print(f"[RETRY] Cek silang & proxy untuk {len(retry_specs)} pasaran: {[m['id'] for m in retry_specs]}")
         discovered = discover_homepage_links()
 
-        lotto_retries = [s for s in retry_specs if s["must_lotto"]]
-        other_retries = [s for s in retry_specs if not s["must_lotto"]]
+        prio_retries = [s for s in retry_specs if s["id"] in priority_ids]
+        other_retries = [s for s in retry_specs if s["id"] not in priority_ids]
 
         def worker_retry(spec):
             m_id = spec["id"]
-            s_tail = [x[0] for x in results.get("sdy_lotto", [])[-3:]]
-            h_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
-            forb = h_tail if m_id == "hk_pools" else (s_tail if m_id == "sdy_pools" else [])
             pre_cands = stage1_candidates.get(m_id, [])
-            max_extra = 3 if pre_cands else 5
+            max_extra = 4 if pre_cands else 6
             draws, src, w_url, ok, _, notes = sync_single_market(
                 spec,
                 discovered,
                 results.get(m_id) or existing.get(m_id, []),
                 saved_winner_url="",
-                forbidden_tail=forb,
+                forbidden_tails=build_forbidden_tails(m_id),
                 allow_proxies=True,
                 pre_candidates=pre_cands,
                 max_new_url_attempts=max_extra,
             )
             return m_id, draws, src, w_url, ok, notes
 
-        if lotto_retries:
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                for m_id, draws, src, w_url, ok, notes in pool.map(worker_retry, lotto_retries):
+        if prio_retries:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                for m_id, draws, src, w_url, ok, notes in pool.map(worker_retry, prio_retries):
                     diag_map.setdefault(m_id, []).extend(notes)
                     if ok or not results.get(m_id):
                         results[m_id] = draws
@@ -1510,7 +1610,7 @@ def main():
                 "status": tag,
             }
             notes = diag_map.get(m_id, [])
-            diag_str = f" | cek: {', '.join(notes[:4])}" if notes else ""
+            diag_str = f" | cek: {', '.join(notes[:5])}" if notes else ""
             print(f"[{tag}] {spec['name']}: {len(draws)} periode | Terbaru: {curr_last} ({draws[-1][1]}) [{src}]{diag_str}")
         else:
             print(f"[GAGAL] {spec['name']}: belum ada data")

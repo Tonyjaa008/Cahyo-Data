@@ -54,11 +54,12 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-sydney/",
             "https://datakeluaran7.com/data-sdy/",
+            "https://datatogellengkap.info/data-sydney/",
             "https://datakeluaran.org/data-sdy/",
             "https://tabelpaito.com/data-keluaran-sdy/",
             "https://paitowarna4d.com/data-sdy/",
+            "https://datatogellengkap.info/data-sdy/",
             "https://datakeluaran7.com/data-keluaran-sdy/",
         ],
     },
@@ -71,12 +72,13 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-sydney-lotto/",
             "https://datakeluaran7.com/data-sidney-lotto/",
-            "https://datakeluaran7.com/data-sdy-lotto/",
+            "https://datatogellengkap.info/data-sydney-lotto/",
             "https://datakeluaran.org/data-sdy-lotto/",
             "https://tabelpaito.com/data-keluaran-sdy-lotto/",
             "https://paitowarna4d.com/data-sdy-lotto/",
+            "https://datakeluaran7.com/data-sdy-lotto/",
+            "https://datatogellengkap.info/data-sdy-lotto/",
         ],
     },
     {
@@ -88,12 +90,13 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-hongkong-lotto/",
             "https://datakeluaran7.com/data-hongkong-lotto/",
-            "https://datakeluaran7.com/data-hk-lotto/",
+            "https://datatogellengkap.info/data-hongkong-lotto/",
             "https://datakeluaran.org/data-hk-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
             "https://paitowarna4d.com/data-hk-lotto/",
+            "https://datakeluaran7.com/data-hk-lotto/",
+            "https://datatogellengkap.info/data-hk-lotto/",
         ],
     },
     {
@@ -111,14 +114,14 @@ MARKETS = [
         "urls": [
             "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran7.com/data-hk/",
-            "https://datakeluaran.org/data-hk-pools/",
-            "https://tabelpaito.com/data-keluaran-hk-pools/",
-            "https://paitowarna4d.com/data-hk-pools/",
-            "https://datatogellengkap.info/data-hongkong-pools/",
-            "https://datakeluaran7.com/data-hk-pools/",
             "https://datakeluaran.org/data-hk/",
             "https://tabelpaito.com/data-keluaran-hk/",
             "https://paitowarna4d.com/data-hk/",
+            "https://datatogellengkap.info/data-hongkong-pools/",
+            "https://datakeluaran7.com/data-hk-pools/",
+            "https://datakeluaran.org/data-hk-pools/",
+            "https://tabelpaito.com/data-keluaran-hk-pools/",
+            "https://paitowarna4d.com/data-hk-pools/",
         ],
     },
     {
@@ -132,11 +135,12 @@ MARKETS = [
         "allow_lotto_word": False,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-sgp/",
             "https://datakeluaran7.com/data-sgp/",
+            "https://datatogellengkap.info/data-sgp/",
             "https://datakeluaran.org/data-sgp/",
             "https://tabelpaito.com/data-keluaran-sgp/",
             "https://paitowarna4d.com/data-sgp/",
+            "https://datatogellengkap.info/data-singapore/",
             "https://datakeluaran7.com/data-keluaran-sgp/",
         ],
     },
@@ -170,6 +174,7 @@ MARKETS = [
             "https://datakeluaran.org/data-cambodia/",
             "https://tabelpaito.com/data-keluaran-cambodia/",
             "https://paitowarna4d.com/data-cambodia/",
+            "https://datatogellengkap.info/data-cambodia/",
         ],
     },
     {
@@ -184,8 +189,8 @@ MARKETS = [
         "allow_lotto_word": True,
         "newest_bottom": True,
         "urls": [
-            "https://datatogellengkap.info/data-taiwan/",
             "https://datakeluaran7.com/data-taiwan/",
+            "https://datatogellengkap.info/data-taiwan/",
             "https://datakeluaran.org/data-taiwan/",
             "https://tabelpaito.com/data-keluaran-taiwan/",
             "https://paitowarna4d.com/data-taiwan/",
@@ -206,6 +211,7 @@ MARKETS = [
             "https://datakeluaran.org/data-china/",
             "https://tabelpaito.com/data-keluaran-china/",
             "https://paitowarna4d.com/data-china/",
+            "https://datatogellengkap.info/data-togel-china/",
         ],
     },
     {
@@ -408,12 +414,13 @@ def discover_homepage_links():
     homepages = [
         "https://datatogellengkap.info/",
         "https://datakeluaran7.com/",
+        "https://datakeluaran.org/",
     ]
 
     def fetch_home(h_url):
         return h_url, fetch_raw_html(h_url, timeout=5, allow_proxies=True)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         pages = list(pool.map(fetch_home, homepages))
 
     for home, raw in pages:
@@ -440,10 +447,12 @@ def discover_homepage_links():
                     continue
 
                 href = re.sub(r"[?&]_cb=\d+", "", href)
-                combined = f"{href.lower()} {text}"
-                if any(x in combined for x in ["45", "metro", "siang", "sore", "pagi", "6d", "live", "prediksi"]):
+                href_low = href.lower()
+                # Filter hanya pada path URL (bukan teks anchor yang sering memuat kata 'live' atau 'prediksi')
+                if any(x in href_low for x in ["45", "metro", "siang", "sore", "pagi", "6d", "live-draw", "livedraw", "prediksi"]):
                     continue
 
+                combined = f"{href_low} {text}"
                 for spec in MARKETS:
                     if not any(kw in combined for kw in spec["keywords"]):
                         continue
@@ -577,11 +586,6 @@ def extract_clean_4d(raw_cell: str):
 
 
 def get_local_title_and_year(tbl):
-    """
-    local_title: HANYA caption atau 1-2 sibling tepat sebelum tabel (untuk filter judul),
-                 tidak naik ke elemen luar agar tidak salah baca menu/sidebar.
-    found_year : Boleh naik sampai 3 pembungkus untuk membaca tahun (2024/2025/2026) saja.
-    """
     local_title = ""
     found_year = None
 
@@ -747,17 +751,31 @@ def matches_any_forbidden_tail(draws, forbidden_tails):
     return False
 
 
-def compare_tail_sequences(list_a, list_b):
+def compare_tail_sequences(list_a, list_b, min_consecutive: int = 3):
+    """
+    Memeriksa apakah deret list_b yang sudah terverifikasi menyambung dengan list_a.
+    Memakai kecocokan minimal 3 angka berurutan (fallback 2 hanya jika data < 6)
+    agar data tahun lama tidak pernah dianggap nyambung secara kebetulan.
+    """
     if len(list_a) < 4 or len(list_b) < 4:
         return False, 0
-    tail_a = list_a[-200:]
-    tail_b = list_b[-25:]
-    for b_idx in range(len(tail_b) - 2, max(-1, len(tail_b) - 13), -1):
-        n1, n2 = tail_b[b_idx][0], tail_b[b_idx + 1][0]
-        for a_idx in range(len(tail_a) - 2, -1, -1):
-            if tail_a[a_idx][0] == n1 and tail_a[a_idx + 1][0] == n2:
-                rem_a = (len(tail_a) - 1) - (a_idx + 1)
-                rem_b = (len(tail_b) - 1) - (b_idx + 1)
+    k = min_consecutive if (len(list_a) >= 6 and len(list_b) >= 6) else 2
+    tail_a = list_a[-220:]
+    tail_b = list_b[-30:]
+    if len(tail_a) < k or len(tail_b) < k:
+        return False, 0
+
+    for b_idx in range(len(tail_b) - k, max(-1, len(tail_b) - 16), -1):
+        seq = [tail_b[b_idx + offset][0] for offset in range(k)]
+        for a_idx in range(len(tail_a) - k, -1, -1):
+            matched = True
+            for offset in range(k):
+                if tail_a[a_idx + offset][0] != seq[offset]:
+                    matched = False
+                    break
+            if matched:
+                rem_a = (len(tail_a) - 1) - (a_idx + k - 1)
+                rem_b = (len(tail_b) - 1) - (b_idx + k - 1)
                 return True, rem_a - rem_b
     return False, 0
 
@@ -789,7 +807,7 @@ def infer_missing_block_years(blocks, current_year):
 def build_chronological_undated(undated_blocks, spec, current_year, existing_entries=None):
     raw_blocks = [b for b in undated_blocks if b["rows"]]
     total_rows = sum(len(b["rows"]) for b in raw_blocks)
-    if total_rows < 3:
+    if total_rows < 4:
         return []
 
     blocks = infer_missing_block_years(raw_blocks, current_year)
@@ -826,7 +844,7 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
         best_match = None
         best_rank = None
         for _, cand in candidates:
-            ok, extra = compare_tail_sequences(cand, existing_entries)
+            ok, extra = compare_tail_sequences(cand, existing_entries, min_consecutive=3)
             if ok:
                 rank = (1 if extra >= 0 else 0, extra, len(cand))
                 if best_rank is None or rank > best_rank:
@@ -903,7 +921,8 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
 
             for tbl in soup.find_all("table"):
                 trs = tbl.find_all("tr")
-                if len(trs) < 2:
+                # Abaikan tabel widget mini (< 4 baris) seperti Result Hari Ini / widget sidebar
+                if len(trs) < 4:
                     continue
 
                 near_heading, table_yr = get_local_title_and_year(tbl)
@@ -1106,14 +1125,12 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
 
     if not dated_rows and not undated_blocks and not vertical_rows and not is_macau:
         uni = extract_universal_rows(raw_content, current_year)
-        if len(uni) >= 3:
+        if len(uni) >= 4:
             undated_blocks.append({"year": None, "rows": uni})
 
-    # Evaluasi semua mode tabel (bertanggal, kalender multi-tahun, vertikal)
-    # agar widget kecil (seperti Toto Macau) tidak mengalahkan tabel riwayat utama
     parsed_modes = []
 
-    if len(dated_rows) >= 3:
+    if len(dated_rows) >= 4:
         ordered = sorted(dated_rows, key=lambda x: x[0])
         out = []
         max_dt = None
@@ -1121,28 +1138,28 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
             if max_dt is None or rdt > max_dt:
                 max_dt = rdt
             out.extend(items)
-        if len(out) >= 10:
+        if len(out) >= 12:
             parsed_modes.append(("dated", out, max_dt))
 
     undated_out = build_chronological_undated(
         undated_blocks, spec, current_year, existing_entries=existing_entries
     )
-    if len(undated_out) >= 10:
+    if len(undated_out) >= 12:
         parsed_modes.append(("undated", undated_out, None))
 
-    if len(vertical_rows) >= 5:
+    if len(vertical_rows) >= 6:
         if all(r[0] is not None for r in vertical_rows):
             ordered = sorted(vertical_rows, key=lambda x: x[0])
         elif all(r[1] is not None for r in vertical_rows):
             ordered = sorted(vertical_rows, key=lambda x: x[1])
         else:
             dated_part = [r for r in vertical_rows if r[0] is not None]
-            if len(dated_part) >= max(5, len(vertical_rows) // 2):
+            if len(dated_part) >= max(6, len(vertical_rows) // 2):
                 ordered = sorted(dated_part, key=lambda x: x[0])
             else:
                 ordered = vertical_rows
         v_out = [r[2] for r in ordered]
-        if len(v_out) >= 10:
+        if len(v_out) >= 12:
             max_dt = max((r[0] for r in ordered if r[0]), default=None)
             parsed_modes.append(("vertical", v_out, max_dt))
 
@@ -1154,7 +1171,7 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
     if existing_entries and len(existing_entries) >= 10:
         matched = []
         for mode_name, out, dt in parsed_modes:
-            ok, extra = compare_tail_sequences(out, existing_entries)
+            ok, extra = compare_tail_sequences(out, existing_entries, min_consecutive=3)
             if ok:
                 matched.append((1 if extra >= 0 else 0, extra, len(out), out, dt))
         if matched:
@@ -1170,11 +1187,11 @@ def stitch_history(long_hist, fresh_tail):
         return long_hist
     if not long_hist:
         return fresh_tail
-    tail_slice = fresh_tail[-200:]
-    for i in range(len(tail_slice) - 2, -1, -1):
-        a, b = tail_slice[i][0], tail_slice[i + 1][0]
-        for j in range(len(long_hist) - 2, max(-1, len(long_hist) - 201), -1):
-            if long_hist[j][0] == a and long_hist[j + 1][0] == b:
+    tail_slice = fresh_tail[-220:]
+    for i in range(len(tail_slice) - 3, -1, -1):
+        a, b, c = tail_slice[i][0], tail_slice[i + 1][0], tail_slice[i + 2][0]
+        for j in range(len(long_hist) - 3, max(-1, len(long_hist) - 221), -1):
+            if long_hist[j][0] == a and long_hist[j + 1][0] == b and long_hist[j + 2][0] == c:
                 stitched = long_hist[:j] + tail_slice[i:]
                 if len(stitched) >= len(long_hist):
                     return stitched
@@ -1191,7 +1208,7 @@ def select_best_consensus(candidates, spec, existing_entries=None):
     if existing_entries and len(existing_entries) >= 30:
         matching_existing = [
             c for c in candidates
-            if compare_tail_sequences(c["draws"], existing_entries)[0]
+            if compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)[0]
         ]
         if matching_existing:
             pool = matching_existing
@@ -1204,7 +1221,7 @@ def select_best_consensus(candidates, spec, existing_entries=None):
             for j, other in enumerate(pool):
                 if i == j:
                     continue
-                ok, _ = compare_tail_sequences(c["draws"], other["draws"])
+                ok, _ = compare_tail_sequences(c["draws"], other["draws"], min_consecutive=3)
                 if ok:
                     matches += 1
             match_counts.append(matches)
@@ -1230,7 +1247,7 @@ def select_best_consensus(candidates, spec, existing_entries=None):
             elif days_old > 15:
                 score -= 700.0
         if existing_entries and len(existing_entries) >= 10:
-            ok_ex, extra_ex = compare_tail_sequences(c["draws"], existing_entries)
+            ok_ex, extra_ex = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
             if ok_ex:
                 score += 600.0
                 if 0 < extra_ex <= 30:
@@ -1238,7 +1255,7 @@ def select_best_consensus(candidates, spec, existing_entries=None):
         for j, other in enumerate(pool):
             if i == j:
                 continue
-            ok, extra = compare_tail_sequences(c["draws"], other["draws"])
+            ok, extra = compare_tail_sequences(c["draws"], other["draws"], min_consecutive=3)
             if ok:
                 score += 300.0
                 if 0 < extra <= 30:
@@ -1249,7 +1266,7 @@ def select_best_consensus(candidates, spec, existing_entries=None):
 
     longest = max(pool, key=lambda x: len(x["draws"]))
     if longest is not best and len(longest["draws"]) > len(best["draws"]) + 25:
-        ok, extra = compare_tail_sequences(best["draws"], longest["draws"])
+        ok, extra = compare_tail_sequences(best["draws"], longest["draws"], min_consecutive=3)
         if ok and extra >= 0:
             return stitch_history(longest["draws"], best["draws"]), best["url"], verified_by_majority
         if ok and extra < 0:
@@ -1282,7 +1299,6 @@ def sync_single_market(
     if saved_winner_url and saved_winner_url.startswith("http") and saved_winner_url not in raw_urls:
         raw_urls.append(saved_winner_url)
 
-    # Susun bergantian per domain agar 1 domain yang gagal tidak menghabiskan jatah domain lain
     candidate_urls = interleave_urls_by_host(raw_urls)
 
     valid_candidates = list(pre_candidates) if pre_candidates else []
@@ -1294,7 +1310,7 @@ def sync_single_market(
         h = urllib.parse.urlparse(c["url"]).netloc
         host_valid_counts[h] = host_valid_counts.get(h, 0) + 1
         if existing_entries and len(existing_entries) >= 10:
-            ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries)
+            ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
             if ok_e and ex_e > 0:
                 host_has_fresh.add(h)
 
@@ -1323,7 +1339,7 @@ def sync_single_market(
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
             continue
         draws, latest_dt = parse_all_table_draws(raw, spec, existing_entries=existing_entries)
-        if len(draws) < 10:
+        if len(draws) < 12:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
             diag_notes.append(f"{host}:kosong")
             continue
@@ -1338,11 +1354,11 @@ def sync_single_market(
 
         has_fresh_draw = False
         if existing_entries and len(existing_entries) >= 10:
-            ok_e, ex_e = compare_tail_sequences(draws, existing_entries)
+            ok_e, ex_e = compare_tail_sequences(draws, existing_entries, min_consecutive=3)
             if ok_e and ex_e > 0:
                 host_has_fresh.add(host)
             for c in valid_candidates:
-                ok_c, ex_c = compare_tail_sequences(c["draws"], existing_entries)
+                ok_c, ex_c = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
                 if ok_c and ex_c > 0:
                     has_fresh_draw = True
                     break
@@ -1354,7 +1370,11 @@ def sync_single_market(
             has_pair_match = False
             for i in range(len(valid_candidates)):
                 for j in range(i + 1, len(valid_candidates)):
-                    if compare_tail_sequences(valid_candidates[i]["draws"], valid_candidates[j]["draws"])[0]:
+                    if compare_tail_sequences(
+                        valid_candidates[i]["draws"],
+                        valid_candidates[j]["draws"],
+                        min_consecutive=3,
+                    )[0]:
                         has_pair_match = True
                         break
                 if has_pair_match:
@@ -1378,13 +1398,13 @@ def sync_single_market(
         return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
 
     if len(existing_entries) < 500 and len(consensus) >= 1000:
-        ok_rec, extra_rec = compare_tail_sequences(consensus, existing_entries)
+        ok_rec, extra_rec = compare_tail_sequences(consensus, existing_entries, min_consecutive=3)
         if ok_rec and extra_rec >= 0:
             return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
         if ok_rec and extra_rec < 0:
             return stitch_history(consensus, existing_entries), winner_host, winner_url, True, valid_candidates, diag_notes
 
-    ok_mem, extra_in_consensus = compare_tail_sequences(consensus, existing_entries)
+    ok_mem, extra_in_consensus = compare_tail_sequences(consensus, existing_entries, min_consecutive=3)
 
     if not ok_mem:
         if verified_majority or len(existing_entries) < 30:
@@ -1455,9 +1475,6 @@ def main():
             tails.append(t_tail)
         return tails
 
-    # =========================================================================
-    # TAHAP 1: Tarik SDY Lotto, HK Lotto, & Toto Macau lebih dulu (untuk filter silang)
-    # =========================================================================
     priority_ids = ("sdy_lotto", "hk_lotto", "ttm")
     priority_specs = [m for m in MARKETS if m["id"] in priority_ids]
 
@@ -1504,9 +1521,6 @@ def main():
             stage1_candidates[m_id] = cands
             diag_map[m_id] = list(notes)
 
-    # =========================================================================
-    # TAHAP 2: Auto-Retry Paralel lintas domain + proxy
-    # =========================================================================
     def needs_stage2(spec):
         m_id = spec["id"]
         if not live_ok.get(m_id, False):
@@ -1571,9 +1585,6 @@ def main():
                         winner_urls[m_id] = w_url
                         live_ok[m_id] = ok
 
-    # =========================================================================
-    # SIMPAN HASIL & LAPORAN RINGKASAN 11 PASARAN
-    # =========================================================================
     serialized_markets = {}
     new_meta = {}
     ok_live_count = 0

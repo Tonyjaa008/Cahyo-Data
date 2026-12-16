@@ -19,6 +19,7 @@ except Exception:
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+BOT_VERSION = "v3.1 (Memory-Anchor + Auto-Fix SGP & Anti-Bocor Macau)"
 WIB = timezone(timedelta(hours=7))
 
 DAYS_7 = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
@@ -55,8 +56,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-sydney/",
             "https://datakeluaran7.com/data-sdy/",
+            "https://datatogellengkap.info/data-sydney/",
             "https://datakeluaran7.com/data-keluaran-sdy/",
             "https://datakeluaran.org/data-sdy/",
             "https://tabelpaito.com/data-keluaran-sdy/",
@@ -73,8 +74,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-sydney-lotto/",
             "https://datakeluaran7.com/data-sidney-lotto/",
+            "https://datatogellengkap.info/data-sydney-lotto/",
             "https://datakeluaran7.com/data-sdy-lotto/",
             "https://datakeluaran.org/data-sdy-lotto/",
             "https://tabelpaito.com/data-keluaran-sdy-lotto/",
@@ -91,8 +92,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-hongkong-lotto/",
             "https://datakeluaran7.com/data-hongkong-lotto/",
+            "https://datatogellengkap.info/data-hongkong-lotto/",
             "https://datakeluaran7.com/data-hk-lotto/",
             "https://datakeluaran.org/data-hk-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
@@ -113,13 +114,13 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran7.com/data-hk/",
+            "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran.org/data-hk-pools/",
             "https://tabelpaito.com/data-keluaran-hk-pools/",
             "https://paitowarna4d.com/data-hk-pools/",
-            "https://datatogellengkap.info/data-hongkong-pools/",
             "https://datakeluaran7.com/data-hk-pools/",
+            "https://datatogellengkap.info/data-hongkong-pools/",
             "https://datakeluaran.org/data-hk/",
             "https://tabelpaito.com/data-keluaran-hk/",
             "https://paitowarna4d.com/data-hk/",
@@ -192,8 +193,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-taiwan/",
             "https://datakeluaran7.com/data-taiwan/",
+            "https://datatogellengkap.info/data-taiwan/",
             "https://datakeluaran.org/data-taiwan/",
             "https://tabelpaito.com/data-keluaran-taiwan/",
             "https://paitowarna4d.com/data-taiwan/",
@@ -210,8 +211,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-china/",
             "https://datakeluaran7.com/data-china/",
+            "https://datatogellengkap.info/data-china/",
             "https://datakeluaran.org/data-china/",
             "https://tabelpaito.com/data-keluaran-china/",
             "https://paitowarna4d.com/data-china/",
@@ -252,8 +253,8 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
-            "https://datatogellengkap.info/data-bullseye/",
             "https://datakeluaran7.com/data-keluaran-bullseye/",
+            "https://datatogellengkap.info/data-bullseye/",
             "https://datakeluaran.org/data-bullseye/",
             "https://tabelpaito.com/data-keluaran-bullseye/",
             "https://paitowarna4d.com/data-bullseye/",
@@ -282,7 +283,7 @@ def is_blocked_html(text: str) -> bool:
 
 def is_host_dead(host: str) -> bool:
     with HOST_FAIL_LOCK:
-        return HOST_FAIL_COUNTS.get(host, 0) >= 5
+        return HOST_FAIL_COUNTS.get(host, 0) >= 6
 
 
 def record_host_timeout(host: str):
@@ -417,8 +418,8 @@ def interleave_urls_by_host(urls):
 def discover_homepage_links():
     discovered = {m["id"]: [] for m in MARKETS}
     homepages = [
-        "https://datatogellengkap.info/",
         "https://datakeluaran7.com/",
+        "https://datatogellengkap.info/",
     ]
 
     def fetch_home(h_url):
@@ -493,7 +494,6 @@ def is_header_row(text: str) -> bool:
         return True
     if "sen" in low and "sel" in low and "rab" in low:
         return True
-    # Khusus Singapore 5 hari (Senin, Rabu, Kamis, Sabtu, Minggu — tanpa Selasa)
     if "sen" in low and "rab" in low and ("kam" in low or "sab" in low or "min" in low):
         return True
     if "periode" in low and "result" in low:
@@ -737,22 +737,51 @@ def extract_universal_rows(raw_content: str, default_year: int):
     return rows
 
 
-def matches_forbidden_tail(draws, forbidden_tail):
-    if len(forbidden_tail) < 3 or len(draws) < 3:
+def matches_forbidden_pool(draws, forbidden_pool):
+    if len(forbidden_pool) < 3 or len(draws) < 3:
         return False
     tail3 = [x[0] for x in draws[-3:]]
-    if sum(1 for a, b in zip(tail3, forbidden_tail) if a == b) >= 2:
-        return True
     tail5 = [x[0] for x in draws[-5:]]
-    return sum(1 for x in forbidden_tail if x in tail5) >= 3
-
-
-def matches_any_forbidden_tail(draws, forbidden_tails):
-    if not forbidden_tails:
-        return False
-    for tail in forbidden_tails:
-        if tail and matches_forbidden_tail(draws, tail):
+    for i in range(len(forbidden_pool) - 1):
+        if (forbidden_pool[i], forbidden_pool[i + 1]) in (
+            (tail3[0], tail3[1]),
+            (tail3[1], tail3[2]),
+        ):
             return True
+    fset = set(forbidden_pool[-10:])
+    if sum(1 for x in tail3 if x in fset) >= 2 and tail3[-1] in fset:
+        return True
+    if sum(1 for x in tail5 if x in set(forbidden_pool[-8:])) >= 3:
+        return True
+    return False
+
+
+def matches_any_forbidden_pool(draws, forbidden_pools):
+    if not forbidden_pools:
+        return False
+    for pool in forbidden_pools:
+        if pool and matches_forbidden_pool(draws, pool):
+            return True
+    return False
+
+
+def is_corrupted_non_macau_memory(spec, entries, macau_pool):
+    if not entries or spec["id"] == "ttm":
+        return False
+    if macau_pool and matches_forbidden_pool(entries, macau_pool):
+        return True
+    if spec["id"] == "sgp" and len(entries) < 500:
+        return True
+    tail6 = entries[-6:]
+    if any("putaran" in lbl.lower() for _, lbl in tail6):
+        return True
+    dates = []
+    for _, lbl in tail6:
+        m = re.search(r"\b(\d{1,2}[-/]\d{1,2}[-/]202\d)\b", lbl)
+        if m:
+            dates.append(m.group(1))
+    if len(dates) >= 4 and max(dates.count(d) for d in set(dates)) >= 3:
+        return True
     return False
 
 
@@ -781,9 +810,6 @@ def contains_recent_memory_repeat(new_draws, existing):
     return False
 
 
-# =============================================================================
-# SISTEM JANGKAR MEMORI (MEMORY-ANCHORED INCREMENTAL APPEND)
-# =============================================================================
 def anchor_match_sequence(candidate, existing, max_jump=25):
     if len(candidate) < 4 or len(existing) < 4:
         return None
@@ -947,7 +973,7 @@ def build_cold_start_undated(undated_blocks, spec, current_year):
     return flatten_many(blocks, False) if spec["newest_bottom"] else flatten_many(list(reversed(blocks)), True)
 
 
-def extract_all_page_sequences(raw_content: str, spec: dict):
+def extract_all_page_sequences(raw_content: str, spec: dict, use_strict_title_filter: bool = True):
     dated_tables = []
     undated_blocks = []
     vertical_tables = []
@@ -978,19 +1004,20 @@ def extract_all_page_sequences(raw_content: str, spec: dict):
             for tag in soup(["script", "style", "noscript", "iframe"]):
                 tag.decompose()
 
-            title_el = soup.find(["title", "h1"])
-            title_txt = title_el.get_text(" ", strip=True).lower() if title_el else ""
-            if title_txt:
-                if spec["must_lotto"]:
-                    if not any(w in title_txt for w in ["lotto", "loto", "hk toto", "toto hk", "hktoto"]):
-                        return [], []
-                elif not allow_lotto:
-                    is_wrong_lotto = (
-                        "pools" not in title_txt
-                        and any(w in title_txt for w in ["lotto", "loto", "hk toto", "hongkong toto"])
-                    )
-                    if is_wrong_lotto:
-                        return [], []
+            if use_strict_title_filter:
+                title_el = soup.find(["title", "h1"])
+                title_txt = title_el.get_text(" ", strip=True).lower() if title_el else ""
+                if title_txt:
+                    if spec["must_lotto"]:
+                        if not any(w in title_txt for w in ["lotto", "loto", "hk toto", "toto hk", "hktoto"]):
+                            return [], []
+                    elif not allow_lotto:
+                        is_wrong_lotto = (
+                            "pools" not in title_txt
+                            and any(w in title_txt for w in ["lotto", "loto", "hk toto", "hongkong toto"])
+                        )
+                        if is_wrong_lotto:
+                            return [], []
 
             for tbl in soup.find_all("table"):
                 trs = tbl.find_all("tr")
@@ -998,16 +1025,17 @@ def extract_all_page_sequences(raw_content: str, spec: dict):
                     continue
 
                 near_heading, table_yr = get_local_title_and_year(tbl)
-                near_title = near_heading.lower()
-                if near_title:
-                    explicit_pools = not spec["must_lotto"] and "pools" in near_title
-                    has_own_kw = any(kw in near_title for kw in spec["keywords"])
-                    if not explicit_pools:
-                        if has_own_kw:
-                            if any(w in near_title for w in strict_cross_tokens):
+                if use_strict_title_filter:
+                    near_title = near_heading.lower()
+                    if near_title:
+                        explicit_pools = not spec["must_lotto"] and "pools" in near_title
+                        has_own_kw = any(kw in near_title for kw in spec["keywords"])
+                        if not explicit_pools:
+                            if has_own_kw:
+                                if any(w in near_title for w in strict_cross_tokens):
+                                    continue
+                            elif any(w in near_title for w in spec["reject_heading"]):
                                 continue
-                        elif any(w in near_title for w in spec["reject_heading"]):
-                            continue
 
                 max_cols = 0
                 headers = []
@@ -1033,9 +1061,10 @@ def extract_all_page_sequences(raw_content: str, spec: dict):
                     if not plain_row:
                         continue
 
-                    low_row = plain_row.lower()
-                    if any(w in low_row for w in bad_row_tokens):
-                        continue
+                    if use_strict_title_filter:
+                        low_row = plain_row.lower()
+                        if any(w in low_row for w in bad_row_tokens):
+                            continue
 
                     sep_yr = is_year_separator_row(plain_row)
                     if sep_yr is not None:
@@ -1102,36 +1131,38 @@ def extract_all_page_sequences(raw_content: str, spec: dict):
             if "|" not in clean:
                 if len(clean) < 85:
                     low = clean.lower()
-                    exp_pools = not spec["must_lotto"] and "pools" in low
-                    has_own = any(kw in low for kw in spec["keywords"])
-                    has_bad = (
-                        not exp_pools
-                        and (
-                            any(w in low for w in strict_cross_tokens)
-                            if has_own
-                            else any(w in low for w in spec["reject_heading"])
+                    if use_strict_title_filter:
+                        exp_pools = not spec["must_lotto"] and "pools" in low
+                        has_own = any(kw in low for kw in spec["keywords"])
+                        has_bad = (
+                            not exp_pools
+                            and (
+                                any(w in low for w in strict_cross_tokens)
+                                if has_own
+                                else any(w in low for w in spec["reject_heading"])
+                            )
                         )
-                    )
-                    if has_bad or "hari ini" in low:
-                        skip_sec = True
-                        in_multi = False
-                    else:
+                        if has_bad or "hari ini" in low:
+                            skip_sec = True
+                            in_multi = False
+                            continue
                         if any(w in low for w in ["data ", "keluaran ", "paito ", "tahun "]):
                             skip_sec = False
-                        y = extract_year(clean)
-                        if y and not contains_full_date(clean):
-                            if md_block["rows"]:
-                                undated_blocks.append(md_block)
-                                md_block = {"year": y, "rows": []}
-                            else:
-                                md_block["year"] = y
-                            active_yr = y
+                    y = extract_year(clean)
+                    if y and not contains_full_date(clean):
+                        if md_block["rows"]:
+                            undated_blocks.append(md_block)
+                            md_block = {"year": y, "rows": []}
+                        else:
+                            md_block["year"] = y
+                        active_yr = y
                 continue
             if skip_sec or "---" in clean:
                 continue
-            low_line = clean.lower()
-            if any(w in low_line for w in bad_row_tokens):
-                continue
+            if use_strict_title_filter:
+                low_line = clean.lower()
+                if any(w in low_line for w in bad_row_tokens):
+                    continue
             parts = [p.strip() for p in clean.strip("|").split("|")]
             if not parts:
                 continue
@@ -1288,12 +1319,15 @@ def extract_all_page_sequences(raw_content: str, spec: dict):
     return anchor_sequences, cold_candidates
 
 
-def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None, forbidden_tails=None):
-    forbidden_tails = [t for t in (forbidden_tails or []) if len(t) >= 3]
-    anchor_seqs, cold_cands = extract_all_page_sequences(raw_content, spec)
+def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None, forbidden_pools=None):
+    forbidden_pools = [p for p in (forbidden_pools or []) if len(p) >= 3]
+    has_deep_memory = bool(existing_entries and len(existing_entries) >= 15)
+    anchor_seqs, cold_cands = extract_all_page_sequences(
+        raw_content, spec, use_strict_title_filter=(not has_deep_memory)
+    )
     max_jump = spec.get("max_jump", 25)
 
-    if existing_entries and len(existing_entries) >= 15:
+    if has_deep_memory:
         best_res = None
         best_rank = None
 
@@ -1304,7 +1338,7 @@ def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None
 
             new_draws = m["new_draws"]
             stitched = existing_entries + new_draws if new_draws else existing_entries
-            if new_draws and matches_any_forbidden_tail(stitched, forbidden_tails):
+            if new_draws and matches_any_forbidden_pool(stitched, forbidden_pools):
                 continue
 
             has_new_flag = 1 if m["new_count"] > 0 else (0 if m["new_count"] == 0 else -1)
@@ -1335,7 +1369,7 @@ def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None
 
     valid_cold = []
     for seq, latest_dt in cold_cands:
-        if matches_any_forbidden_tail(seq, forbidden_tails):
+        if matches_any_forbidden_pool(seq, forbidden_pools):
             continue
         valid_cold.append((seq, latest_dt))
 
@@ -1360,14 +1394,18 @@ def sync_single_market(
     discovered_urls,
     existing_entries,
     saved_winner_url="",
-    forbidden_tails=None,
+    forbidden_pools=None,
+    macau_pool=None,
     allow_proxies=True,
     pre_candidates=None,
     max_new_url_attempts=None,
 ):
-    forbidden_tails = [t for t in (forbidden_tails or []) if len(t) >= 3]
+    forbidden_pools = [p for p in (forbidden_pools or []) if len(p) >= 3]
     if existing_entries:
-        if matches_any_forbidden_tail(existing_entries, forbidden_tails):
+        if is_corrupted_non_macau_memory(spec, existing_entries, macau_pool or []):
+            print(f"[AUTO-FIX] Memori {spec['name']} terdeteksi korup/bocor ({len(existing_entries)} periode) -> reset & pulihkan bersih.")
+            existing_entries = []
+        elif matches_any_forbidden_pool(existing_entries, forbidden_pools):
             existing_entries = []
         elif spec["must_lotto"] and len(existing_entries) > 2000:
             existing_entries = []
@@ -1422,7 +1460,7 @@ def sync_single_market(
             raw,
             spec,
             existing_entries=existing_entries,
-            forbidden_tails=forbidden_tails,
+            forbidden_pools=forbidden_pools,
         )
         if not resolved:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
@@ -1445,7 +1483,7 @@ def sync_single_market(
             else:
                 diag_notes.append(f"{host}=lama({last4})")
         else:
-            diag_notes.append(f"{host}={last4}")
+            diag_notes.append(f"{host}={last4}({len(resolved['draws'])})")
 
         if has_deep_memory:
             fresh_cands = [c for c in valid_candidates if c["new_count"] > 0]
@@ -1516,6 +1554,7 @@ def load_existing_data(path="data.json"):
 
 
 def main():
+    print(f"=== CAHYO-DATA BOT {BOT_VERSION} ===")
     existing, old_meta = load_existing_data("data.json")
     now_wib_str = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
 
@@ -1532,18 +1571,22 @@ def main():
             return ""
         return str(meta_item.get("winner_url", ""))
 
-    def build_forbidden_tails(m_id: str):
-        tails = []
-        s_tail = [x[0] for x in results.get("sdy_lotto", [])[-3:]]
-        h_tail = [x[0] for x in results.get("hk_lotto", [])[-3:]]
-        t_tail = [x[0] for x in results.get("ttm", [])[-3:]]
-        if m_id == "hk_pools" and len(h_tail) >= 3:
-            tails.append(h_tail)
-        if m_id == "sdy_pools" and len(s_tail) >= 3:
-            tails.append(s_tail)
-        if m_id != "ttm" and len(t_tail) >= 3:
-            tails.append(t_tail)
-        return tails
+    def get_macau_pool():
+        ttm_list = results.get("ttm") or existing.get("ttm") or []
+        return [x[0] for x in ttm_list[-30:]]
+
+    def build_forbidden_pools(m_id: str):
+        pools = []
+        s_pool = [x[0] for x in (results.get("sdy_lotto") or existing.get("sdy_lotto") or [])[-10:]]
+        h_pool = [x[0] for x in (results.get("hk_lotto") or existing.get("hk_lotto") or [])[-10:]]
+        t_pool = get_macau_pool()
+        if m_id == "hk_pools" and len(h_pool) >= 3:
+            pools.append(h_pool)
+        if m_id == "sdy_pools" and len(s_pool) >= 3:
+            pools.append(s_pool)
+        if m_id != "ttm" and len(t_pool) >= 3:
+            pools.append(t_pool)
+        return pools
 
     priority_ids = ("sdy_lotto", "hk_lotto", "ttm")
     priority_specs = [m for m in MARKETS if m["id"] in priority_ids]
@@ -1555,6 +1598,7 @@ def main():
             {},
             existing.get(m_id, []),
             saved_winner_url=get_clean_saved_url(m_id),
+            macau_pool=get_macau_pool() if m_id != "ttm" else [],
             allow_proxies=False,
         )
         return m_id, draws, src, w_url, ok, cands, notes
@@ -1577,7 +1621,8 @@ def main():
             {},
             existing.get(m_id, []),
             saved_winner_url=get_clean_saved_url(m_id),
-            forbidden_tails=build_forbidden_tails(m_id),
+            forbidden_pools=build_forbidden_pools(m_id),
+            macau_pool=get_macau_pool(),
             allow_proxies=False,
         )
         return m_id, draws, src, w_url, ok, cands, notes
@@ -1594,6 +1639,8 @@ def main():
     def needs_stage2(spec):
         m_id = spec["id"]
         if not live_ok.get(m_id, False):
+            return True
+        if m_id == "sgp" and len(results.get("sgp", [])) < 500:
             return True
         prev_draws = existing.get(m_id) or []
         curr_draws = results.get(m_id) or []
@@ -1618,13 +1665,14 @@ def main():
         def worker_retry(spec):
             m_id = spec["id"]
             pre_cands = stage1_candidates.get(m_id, [])
-            max_extra = 4 if pre_cands else 6
+            max_extra = 6 if pre_cands else 8
             draws, src, w_url, ok, _, notes = sync_single_market(
                 spec,
                 discovered,
                 results.get(m_id) or existing.get(m_id, []),
                 saved_winner_url="",
-                forbidden_tails=build_forbidden_tails(m_id),
+                forbidden_pools=build_forbidden_pools(m_id),
+                macau_pool=get_macau_pool() if m_id != "ttm" else [],
                 allow_proxies=True,
                 pre_candidates=pre_cands,
                 max_new_url_attempts=max_extra,
@@ -1687,7 +1735,7 @@ def main():
                 "status": tag,
             }
             notes = diag_map.get(m_id, [])
-            diag_str = f" | cek: {', '.join(notes[:5])}" if notes else ""
+            diag_str = f" | cek: {', '.join(notes[:6])}" if notes else ""
             print(f"[{tag}] {spec['name']}: {len(draws)} periode | Terbaru: {curr_last} ({draws[-1][1]}) [{src}]{diag_str}")
         else:
             print(f"[GAGAL] {spec['name']}: belum ada data")

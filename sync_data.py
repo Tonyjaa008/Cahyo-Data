@@ -53,14 +53,14 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
-            "https://datakeluaran7.com/data-sdy/",
             "https://datatogellengkap.info/data-sydney/",
+            "https://datakeluaran7.com/data-sdy/",
+            "https://datakeluaran7.com/data-keluaran-sdy/",
             "https://datakeluaran.org/data-sdy/",
             "https://tabelpaito.com/data-keluaran-sdy/",
             "https://paitowarna4d.com/data-sdy/",
-            "https://datatogellengkap.info/data-sdy/",
-            "https://datakeluaran7.com/data-keluaran-sdy/",
         ],
     },
     {
@@ -71,14 +71,14 @@ MARKETS = [
         "must_lotto": True,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
-            "https://datakeluaran7.com/data-sidney-lotto/",
             "https://datatogellengkap.info/data-sydney-lotto/",
+            "https://datakeluaran7.com/data-sidney-lotto/",
+            "https://datakeluaran7.com/data-sdy-lotto/",
             "https://datakeluaran.org/data-sdy-lotto/",
             "https://tabelpaito.com/data-keluaran-sdy-lotto/",
             "https://paitowarna4d.com/data-sdy-lotto/",
-            "https://datakeluaran7.com/data-sdy-lotto/",
-            "https://datatogellengkap.info/data-sdy-lotto/",
         ],
     },
     {
@@ -89,14 +89,14 @@ MARKETS = [
         "must_lotto": True,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
-            "https://datakeluaran7.com/data-hongkong-lotto/",
             "https://datatogellengkap.info/data-hongkong-lotto/",
+            "https://datakeluaran7.com/data-hongkong-lotto/",
+            "https://datakeluaran7.com/data-hk-lotto/",
             "https://datakeluaran.org/data-hk-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
             "https://paitowarna4d.com/data-hk-lotto/",
-            "https://datakeluaran7.com/data-hk-lotto/",
-            "https://datatogellengkap.info/data-hk-lotto/",
         ],
     },
     {
@@ -111,17 +111,18 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
             "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran7.com/data-hk/",
-            "https://datakeluaran.org/data-hk/",
-            "https://tabelpaito.com/data-keluaran-hk/",
-            "https://paitowarna4d.com/data-hk/",
-            "https://datatogellengkap.info/data-hongkong-pools/",
-            "https://datakeluaran7.com/data-hk-pools/",
             "https://datakeluaran.org/data-hk-pools/",
             "https://tabelpaito.com/data-keluaran-hk-pools/",
             "https://paitowarna4d.com/data-hk-pools/",
+            "https://datatogellengkap.info/data-hongkong-pools/",
+            "https://datakeluaran7.com/data-hk-pools/",
+            "https://datakeluaran.org/data-hk/",
+            "https://tabelpaito.com/data-keluaran-hk/",
+            "https://paitowarna4d.com/data-hk/",
         ],
     },
     {
@@ -134,14 +135,14 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 20,
         "urls": [
-            "https://datakeluaran7.com/data-sgp/",
+            "https://datakeluaran7.com/data-keluaran-sgp/",
             "https://datatogellengkap.info/data-sgp/",
+            "https://datakeluaran7.com/data-sgp/",
             "https://datakeluaran.org/data-sgp/",
             "https://tabelpaito.com/data-keluaran-sgp/",
             "https://paitowarna4d.com/data-sgp/",
-            "https://datatogellengkap.info/data-singapore/",
-            "https://datakeluaran7.com/data-keluaran-sgp/",
         ],
     },
     {
@@ -152,6 +153,7 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": False,
+        "max_jump": 60,
         "urls": [
             "https://datatogellengkap.info/data-macau/",
             "https://datakeluaran7.com/data-macau/",
@@ -168,13 +170,13 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
             "https://datatogellengkap.info/data-cambodia-togel/",
             "https://datakeluaran7.com/data-cambodia/",
             "https://datakeluaran.org/data-cambodia/",
             "https://tabelpaito.com/data-keluaran-cambodia/",
             "https://paitowarna4d.com/data-cambodia/",
-            "https://datatogellengkap.info/data-cambodia/",
         ],
     },
     {
@@ -188,9 +190,10 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": True,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
-            "https://datakeluaran7.com/data-taiwan/",
             "https://datatogellengkap.info/data-taiwan/",
+            "https://datakeluaran7.com/data-taiwan/",
             "https://datakeluaran.org/data-taiwan/",
             "https://tabelpaito.com/data-keluaran-taiwan/",
             "https://paitowarna4d.com/data-taiwan/",
@@ -205,13 +208,13 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": False,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
             "https://datatogellengkap.info/data-china/",
             "https://datakeluaran7.com/data-china/",
             "https://datakeluaran.org/data-china/",
             "https://tabelpaito.com/data-keluaran-china/",
             "https://paitowarna4d.com/data-china/",
-            "https://datatogellengkap.info/data-togel-china/",
         ],
     },
     {
@@ -225,6 +228,7 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": True,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
             "https://datajapanpools.com/",
             "https://datajapan.ink/",
@@ -246,6 +250,7 @@ MARKETS = [
         "must_lotto": False,
         "allow_lotto_word": True,
         "newest_bottom": True,
+        "max_jump": 25,
         "urls": [
             "https://datatogellengkap.info/data-bullseye/",
             "https://datakeluaran7.com/data-keluaran-bullseye/",
@@ -414,13 +419,12 @@ def discover_homepage_links():
     homepages = [
         "https://datatogellengkap.info/",
         "https://datakeluaran7.com/",
-        "https://datakeluaran.org/",
     ]
 
     def fetch_home(h_url):
         return h_url, fetch_raw_html(h_url, timeout=5, allow_proxies=True)
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         pages = list(pool.map(fetch_home, homepages))
 
     for home, raw in pages:
@@ -447,12 +451,10 @@ def discover_homepage_links():
                     continue
 
                 href = re.sub(r"[?&]_cb=\d+", "", href)
-                href_low = href.lower()
-                # Filter hanya pada path URL (bukan teks anchor yang sering memuat kata 'live' atau 'prediksi')
-                if any(x in href_low for x in ["45", "metro", "siang", "sore", "pagi", "6d", "live-draw", "livedraw", "prediksi"]):
+                combined = f"{href.lower()} {text}"
+                if any(x in combined for x in ["45", "metro", "siang", "sore", "pagi", "6d", "live", "prediksi"]):
                     continue
 
-                combined = f"{href_low} {text}"
                 for spec in MARKETS:
                     if not any(kw in combined for kw in spec["keywords"]):
                         continue
@@ -490,6 +492,9 @@ def is_header_row(text: str) -> bool:
     if sum(1 for d in DAYS_7 if d.lower() in low) >= 2:
         return True
     if "sen" in low and "sel" in low and "rab" in low:
+        return True
+    # Khusus Singapore 5 hari (Senin, Rabu, Kamis, Sabtu, Minggu — tanpa Selasa)
+    if "sen" in low and "rab" in low and ("kam" in low or "sab" in low or "min" in low):
         return True
     if "periode" in low and "result" in low:
         return True
@@ -644,7 +649,7 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
 
     for c, raw in enumerate(cells):
         raw_txt = raw.replace("\u00a0", " ").strip()
-        if not raw_txt or raw_txt in ("-", "----", "***") or raw_txt.lower() in ("libur", "off"):
+        if not raw_txt or raw_txt in ("-", "----", "***", "xxxx") or raw_txt.lower() in ("libur", "off", "tutup"):
             continue
 
         dt = try_parse_date(raw_txt, default_year)
@@ -677,8 +682,8 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
         if not col_label:
             if is_macau:
                 col_label = f"Putaran {draw_counter}"
-            elif is_sgp and max_cols == 5:
-                col_label = DAYS_5_SGP[c % 5]
+            elif is_sgp and max_cols in (5, 6):
+                col_label = DAYS_5_SGP[(draw_counter - 1) % 5]
             elif max_cols <= 7:
                 col_label = DAYS_7[c % 7]
             elif c >= len(cells) - 7:
@@ -751,33 +756,127 @@ def matches_any_forbidden_tail(draws, forbidden_tails):
     return False
 
 
-def compare_tail_sequences(list_a, list_b, min_consecutive: int = 3):
-    """
-    Memeriksa apakah deret list_b yang sudah terverifikasi menyambung dengan list_a.
-    Memakai kecocokan minimal 3 angka berurutan (fallback 2 hanya jika data < 6)
-    agar data tahun lama tidak pernah dianggap nyambung secara kebetulan.
-    """
-    if len(list_a) < 4 or len(list_b) < 4:
-        return False, 0
-    k = min_consecutive if (len(list_a) >= 6 and len(list_b) >= 6) else 2
-    tail_a = list_a[-220:]
-    tail_b = list_b[-30:]
-    if len(tail_a) < k or len(tail_b) < k:
-        return False, 0
+def has_year_regression(existing_entries, new_draws):
+    if not new_draws:
+        return False
+    prev_yr = extract_year(existing_entries[-1][1]) if existing_entries else None
+    for _, lbl in new_draws:
+        yr = extract_year(lbl)
+        if yr is not None:
+            if prev_yr is not None and yr < prev_yr:
+                return True
+            prev_yr = yr
+    return False
 
-    for b_idx in range(len(tail_b) - k, max(-1, len(tail_b) - 16), -1):
-        seq = [tail_b[b_idx + offset][0] for offset in range(k)]
-        for a_idx in range(len(tail_a) - k, -1, -1):
-            matched = True
-            for offset in range(k):
-                if tail_a[a_idx + offset][0] != seq[offset]:
-                    matched = False
-                    break
-            if matched:
-                rem_a = (len(tail_a) - 1) - (a_idx + k - 1)
-                rem_b = (len(tail_b) - 1) - (b_idx + k - 1)
-                return True, rem_a - rem_b
-    return False, 0
+
+def contains_recent_memory_repeat(new_draws, existing):
+    if len(new_draws) < 2 or len(existing) < 4:
+        return False
+    recent = [x[0] for x in existing[-30:]]
+    recent_pairs = {(recent[i], recent[i + 1]) for i in range(len(recent) - 1)}
+    new_nums = [x[0] for x in new_draws]
+    for i in range(len(new_nums) - 1):
+        if (new_nums[i], new_nums[i + 1]) in recent_pairs:
+            return True
+    return False
+
+
+# =============================================================================
+# SISTEM JANGKAR MEMORI (MEMORY-ANCHORED INCREMENTAL APPEND)
+# =============================================================================
+def anchor_match_sequence(candidate, existing, max_jump=25):
+    if len(candidate) < 4 or len(existing) < 4:
+        return None
+
+    ex_nums = [x[0] for x in existing]
+    cand_nums = [x[0] for x in candidate]
+    ex_len = len(ex_nums)
+    cand_len = len(cand_nums)
+
+    max_offset = min(15, ex_len - 3)
+    anchor_lengths = (4, 3, 2) if ex_len >= 10 else (3, 2)
+
+    best_match = None
+    best_key = None
+
+    for anchor_len in anchor_lengths:
+        if ex_len < anchor_len or cand_len < anchor_len:
+            continue
+        for offset in range(0, max_offset + 1):
+            start_ex = ex_len - offset - anchor_len
+            if start_ex < 0:
+                break
+            anchor = ex_nums[start_ex : start_ex + anchor_len]
+
+            for pos in range(cand_len - anchor_len, -1, -1):
+                if cand_nums[pos : pos + anchor_len] != anchor:
+                    continue
+
+                rem_ex = offset
+                after_anchor_cand = cand_nums[pos + anchor_len :]
+                rem_cand = len(after_anchor_cand)
+
+                overlap_after = min(rem_ex, rem_cand)
+                if overlap_after > 0:
+                    expected_after = ex_nums[ex_len - rem_ex : ex_len - rem_ex + overlap_after]
+                    if after_anchor_cand[:overlap_after] != expected_after:
+                        continue
+
+                new_count = rem_cand - rem_ex
+                if new_count > max_jump:
+                    continue
+
+                new_draws = candidate[pos + anchor_len + rem_ex :] if new_count > 0 else []
+                if new_draws and has_year_regression(existing, new_draws):
+                    continue
+                if new_draws and contains_recent_memory_repeat(new_draws, existing):
+                    continue
+
+                back_match = 0
+                ci = pos - 1
+                ei = start_ex - 1
+                while ci >= 0 and ei >= 0 and back_match < 100:
+                    if cand_nums[ci] == ex_nums[ei]:
+                        back_match += 1
+                        ci -= 1
+                        ei -= 1
+                    else:
+                        break
+                full_match_len = anchor_len + overlap_after + back_match
+
+                key = (
+                    full_match_len,
+                    1 if new_count > 0 else (0 if new_count == 0 else -1),
+                    -offset,
+                    new_count,
+                )
+                if best_key is None or key > best_key:
+                    best_key = key
+                    best_match = {
+                        "matched": True,
+                        "anchor_len": anchor_len,
+                        "full_match_len": full_match_len,
+                        "new_draws": new_draws,
+                        "new_count": new_count,
+                        "tail_offset": offset,
+                        "cand_len": cand_len,
+                    }
+
+        if best_match is not None:
+            break
+
+    return best_match
+
+
+def flatten_year_block_rows(rows, year_val, current_year, reverse_rows=False):
+    seq = list(reversed(rows)) if reverse_rows else rows
+    total = len(seq)
+    out = []
+    for idx, row_items in enumerate(seq):
+        yr = year_val if year_val is not None else (current_year - ((total - 1 - idx) // 52))
+        for num, lbl in row_items:
+            out.append((num, re.sub(r"\(202[0-9]\)", f"({yr})", lbl)))
+    return out
 
 
 def infer_missing_block_years(blocks, current_year):
@@ -804,15 +903,14 @@ def infer_missing_block_years(blocks, current_year):
     return out
 
 
-def build_chronological_undated(undated_blocks, spec, current_year, existing_entries=None):
+def build_cold_start_undated(undated_blocks, spec, current_year):
     raw_blocks = [b for b in undated_blocks if b["rows"]]
-    total_rows = sum(len(b["rows"]) for b in raw_blocks)
-    if total_rows < 4:
+    if sum(len(b["rows"]) for b in raw_blocks) < 3:
         return []
 
     blocks = infer_missing_block_years(raw_blocks, current_year)
 
-    def flatten_blocks(ordered_blocks, reverse_rows_in_block: bool):
+    def flatten_many(ordered_blocks, reverse_rows_in_block: bool):
         flat_rows = []
         for blk in ordered_blocks:
             rows_seq = list(reversed(blk["rows"])) if reverse_rows_in_block else blk["rows"]
@@ -826,58 +924,33 @@ def build_chronological_undated(undated_blocks, spec, current_year, existing_ent
                 out.append((num, re.sub(r"\(202[0-9]\)", f"({yr})", lbl)))
         return out
 
-    candidates = [
-        ("orig_asc", flatten_blocks(blocks, False)),
-        ("rev_blk_asc_row", flatten_blocks(list(reversed(blocks)), False)),
-        ("rev_blk_desc_row", flatten_blocks(list(reversed(blocks)), True)),
-        ("orig_desc", flatten_blocks(blocks, True)),
-    ]
-
     known_years = {b["year"] for b in blocks if b["year"] is not None}
-    sorted_blocks = None
     if len(known_years) >= 2:
         sorted_blocks = sorted(blocks, key=lambda b: b["year"] or 0)
-        candidates.insert(0, ("yr_sorted_asc", flatten_blocks(sorted_blocks, False)))
-        candidates.insert(1, ("yr_sorted_desc", flatten_blocks(sorted_blocks, True)))
-
-    if existing_entries and len(existing_entries) >= 10:
-        best_match = None
-        best_rank = None
-        for _, cand in candidates:
-            ok, extra = compare_tail_sequences(cand, existing_entries, min_consecutive=3)
-            if ok:
-                rank = (1 if extra >= 0 else 0, extra, len(cand))
-                if best_rank is None or rank > best_rank:
-                    best_rank = rank
-                    best_match = cand
-        if best_match is not None:
-            return best_match
-
-    if sorted_blocks is not None:
         newest_rows = sorted_blocks[-1]["rows"]
         if len(newest_rows) >= 2:
             if len(newest_rows[0]) < len(newest_rows[-1]):
-                return flatten_blocks(sorted_blocks, True)
+                return flatten_many(sorted_blocks, True)
             if len(newest_rows[-1]) < len(newest_rows[0]):
-                return flatten_blocks(sorted_blocks, False)
-        return flatten_blocks(sorted_blocks, not spec["newest_bottom"])
+                return flatten_many(sorted_blocks, False)
+        return flatten_many(sorted_blocks, not spec["newest_bottom"])
 
     first_blk = blocks[0]["rows"]
     last_blk = blocks[-1]["rows"]
     if len(blocks) >= 2 and len(first_blk) >= 2 and len(first_blk[-1]) < len(first_blk[0]):
-        return flatten_blocks(list(reversed(blocks)), False)
+        return flatten_many(list(reversed(blocks)), False)
     if len(blocks) >= 2 and len(first_blk) >= 2 and len(first_blk[0]) < len(first_blk[-1]):
-        return flatten_blocks(list(reversed(blocks)), True)
+        return flatten_many(list(reversed(blocks)), True)
     if len(last_blk) >= 2 and len(last_blk[-1]) < len(last_blk[0]):
-        return flatten_blocks(blocks, False)
+        return flatten_many(blocks, False)
 
-    return flatten_blocks(blocks, False) if spec["newest_bottom"] else flatten_blocks(list(reversed(blocks)), True)
+    return flatten_many(blocks, False) if spec["newest_bottom"] else flatten_many(list(reversed(blocks)), True)
 
 
-def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
-    dated_rows = []
+def extract_all_page_sequences(raw_content: str, spec: dict):
+    dated_tables = []
     undated_blocks = []
-    vertical_rows = []
+    vertical_tables = []
     current_year = datetime.now(WIB).year
     is_macau = spec["id"] == "ttm"
     is_sgp = spec["id"] == "sgp"
@@ -910,19 +983,18 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
             if title_txt:
                 if spec["must_lotto"]:
                     if not any(w in title_txt for w in ["lotto", "loto", "hk toto", "toto hk", "hktoto"]):
-                        return [], None
+                        return [], []
                 elif not allow_lotto:
                     is_wrong_lotto = (
                         "pools" not in title_txt
                         and any(w in title_txt for w in ["lotto", "loto", "hk toto", "hongkong toto"])
                     )
                     if is_wrong_lotto:
-                        return [], None
+                        return [], []
 
             for tbl in soup.find_all("table"):
                 trs = tbl.find_all("tr")
-                # Abaikan tabel widget mini (< 4 baris) seperti Result Hari Ini / widget sidebar
-                if len(trs) < 4:
+                if len(trs) < 2:
                     continue
 
                 near_heading, table_yr = get_local_title_and_year(tbl)
@@ -1005,21 +1077,14 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
 
                 if current_block["rows"]:
                     undated_blocks.append(current_block)
-                if len(table_dated_rows) >= 2 and table_dated_rows[0][0] > table_dated_rows[-1][0]:
-                    table_dated_rows.reverse()
-                dated_rows.extend(table_dated_rows)
-                if len(table_vertical_rows) >= 2:
-                    f_dt, f_p, _ = table_vertical_rows[0]
-                    l_dt, l_p, _ = table_vertical_rows[-1]
-                    if f_dt and l_dt and f_dt > l_dt:
-                        table_vertical_rows.reverse()
-                    elif f_p is not None and l_p is not None and f_p > l_p:
-                        table_vertical_rows.reverse()
-                vertical_rows.extend(table_vertical_rows)
+                if len(table_dated_rows) >= 3:
+                    dated_tables.append(table_dated_rows)
+                if len(table_vertical_rows) >= 5:
+                    vertical_tables.append(table_vertical_rows)
         except Exception:
             pass
 
-    if not dated_rows and not undated_blocks and not vertical_rows:
+    if not dated_tables and not undated_blocks and not vertical_tables:
         skip_sec = False
         in_multi = False
         max_cols = 7
@@ -1111,168 +1176,183 @@ def parse_all_table_draws(raw_content: str, spec: dict, existing_entries=None):
 
         if md_block["rows"]:
             undated_blocks.append(md_block)
-        if len(md_dated) >= 2 and md_dated[0][0] > md_dated[-1][0]:
-            md_dated.reverse()
-        dated_rows.extend(md_dated)
-        if len(md_vertical) >= 2:
-            f_dt, f_p, _ = md_vertical[0]
-            l_dt, l_p, _ = md_vertical[-1]
-            if f_dt and l_dt and f_dt > l_dt:
-                md_vertical.reverse()
-            elif f_p is not None and l_p is not None and f_p > l_p:
-                md_vertical.reverse()
-        vertical_rows.extend(md_vertical)
+        if len(md_dated) >= 3:
+            dated_tables.append(md_dated)
+        if len(md_vertical) >= 5:
+            vertical_tables.append(md_vertical)
 
-    if not dated_rows and not undated_blocks and not vertical_rows and not is_macau:
+    if not dated_tables and not undated_blocks and not vertical_tables and not is_macau:
         uni = extract_universal_rows(raw_content, current_year)
-        if len(uni) >= 4:
+        if len(uni) >= 3:
             undated_blocks.append({"year": None, "rows": uni})
 
-    parsed_modes = []
+    anchor_sequences = []
 
-    if len(dated_rows) >= 4:
-        ordered = sorted(dated_rows, key=lambda x: x[0])
-        out = []
+    all_dated = []
+    for dt_tbl in dated_tables:
+        ordered = sorted(dt_tbl, key=lambda x: x[0])
+        seq = []
         max_dt = None
         for rdt, items in ordered:
             if max_dt is None or rdt > max_dt:
                 max_dt = rdt
-            out.extend(items)
-        if len(out) >= 12:
-            parsed_modes.append(("dated", out, max_dt))
+            seq.extend(items)
+        if len(seq) >= 4:
+            anchor_sequences.append((3, seq, max_dt))
+        all_dated.extend(dt_tbl)
+    if len(dated_tables) >= 2 and all_dated:
+        ordered = sorted(all_dated, key=lambda x: x[0])
+        seq = []
+        max_dt = None
+        for rdt, items in ordered:
+            if max_dt is None or rdt > max_dt:
+                max_dt = rdt
+            seq.extend(items)
+        if len(seq) >= 4:
+            anchor_sequences.append((3, seq, max_dt))
 
-    undated_out = build_chronological_undated(
-        undated_blocks, spec, current_year, existing_entries=existing_entries
-    )
-    if len(undated_out) >= 12:
-        parsed_modes.append(("undated", undated_out, None))
+    inferred_blocks = infer_missing_block_years(undated_blocks, current_year) if undated_blocks else []
+    for blk in inferred_blocks:
+        if not blk["rows"]:
+            continue
+        seq_asc = flatten_year_block_rows(blk["rows"], blk["year"], current_year, reverse_rows=False)
+        seq_desc = flatten_year_block_rows(blk["rows"], blk["year"], current_year, reverse_rows=True)
+        if len(seq_asc) >= 4:
+            anchor_sequences.append((3, seq_asc, None))
+        if len(seq_desc) >= 4:
+            anchor_sequences.append((3, seq_desc, None))
 
-    if len(vertical_rows) >= 6:
-        if all(r[0] is not None for r in vertical_rows):
-            ordered = sorted(vertical_rows, key=lambda x: x[0])
-        elif all(r[1] is not None for r in vertical_rows):
-            ordered = sorted(vertical_rows, key=lambda x: x[1])
+    if len(inferred_blocks) >= 2:
+        known_years = {b["year"] for b in inferred_blocks if b["year"] is not None}
+        if len(known_years) >= 2:
+            sorted_blks = sorted(inferred_blocks, key=lambda b: b["year"] or 0)
+            for rev_rows in (False, True):
+                merged_sorted = []
+                for blk in sorted_blks:
+                    merged_sorted.extend(flatten_year_block_rows(blk["rows"], blk["year"], current_year, reverse_rows=rev_rows))
+                if len(merged_sorted) >= 4:
+                    anchor_sequences.append((2, merged_sorted, None))
         else:
-            dated_part = [r for r in vertical_rows if r[0] is not None]
-            if len(dated_part) >= max(6, len(vertical_rows) // 2):
-                ordered = sorted(dated_part, key=lambda x: x[0])
-            else:
-                ordered = vertical_rows
-        v_out = [r[2] for r in ordered]
-        if len(v_out) >= 12:
-            max_dt = max((r[0] for r in ordered if r[0]), default=None)
-            parsed_modes.append(("vertical", v_out, max_dt))
+            for rev_blks in (False, True):
+                blk_seq = list(reversed(inferred_blocks)) if rev_blks else inferred_blocks
+                for rev_rows in (False, True):
+                    merged = []
+                    for blk in blk_seq:
+                        merged.extend(flatten_year_block_rows(blk["rows"], blk["year"], current_year, reverse_rows=rev_rows))
+                    if len(merged) >= 4:
+                        anchor_sequences.append((1, merged, None))
 
-    if not parsed_modes:
-        return [], None
-    if len(parsed_modes) == 1:
-        return parsed_modes[0][1], parsed_modes[0][2]
+    all_vert = []
+    for v_tbl in vertical_tables:
+        raw_seq = [r[2] for r in v_tbl]
+        max_dt = max((r[0] for r in v_tbl if r[0]), default=None)
+        if len(raw_seq) >= 4:
+            anchor_sequences.append((3, raw_seq, max_dt))
+            anchor_sequences.append((3, list(reversed(raw_seq)), max_dt))
+        if all(r[0] is not None for r in v_tbl):
+            s_dt = sorted(v_tbl, key=lambda x: x[0])
+            anchor_sequences.append((3, [r[2] for r in s_dt], max_dt))
+        all_vert.extend(v_tbl)
 
-    if existing_entries and len(existing_entries) >= 10:
-        matched = []
-        for mode_name, out, dt in parsed_modes:
-            ok, extra = compare_tail_sequences(out, existing_entries, min_consecutive=3)
-            if ok:
-                matched.append((1 if extra >= 0 else 0, extra, len(out), out, dt))
-        if matched:
-            matched.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-            return matched[0][3], matched[0][4]
+    cold_candidates = []
+    if len(all_dated) >= 3:
+        ordered = sorted(all_dated, key=lambda x: x[0])
+        seq = []
+        max_dt = None
+        for rdt, items in ordered:
+            if max_dt is None or rdt > max_dt:
+                max_dt = rdt
+            seq.extend(items)
+        if len(seq) >= 10:
+            cold_candidates.append((seq, max_dt))
 
-    parsed_modes.sort(key=lambda x: (len(x[1]), 1 if x[0] == "dated" else 0), reverse=True)
-    return parsed_modes[0][1], parsed_modes[0][2]
+    cold_undated = build_cold_start_undated(undated_blocks, spec, current_year)
+    if len(cold_undated) >= 10:
+        cold_candidates.append((cold_undated, None))
+
+    if len(all_vert) >= 5:
+        if all(r[0] is not None for r in all_vert):
+            ordered = sorted(all_vert, key=lambda x: x[0])
+        elif all(r[1] is not None for r in all_vert):
+            ordered = sorted(all_vert, key=lambda x: x[1])
+        else:
+            f_dt, f_p, _ = all_vert[0]
+            l_dt, l_p, _ = all_vert[-1]
+            rev = (f_dt and l_dt and f_dt > l_dt) or (f_p is not None and l_p is not None and f_p > l_p)
+            ordered = list(reversed(all_vert)) if rev else all_vert
+        max_dt = max((r[0] for r in ordered if r[0]), default=None)
+        v_seq = [r[2] for r in ordered]
+        if len(v_seq) >= 10:
+            cold_candidates.append((v_seq, max_dt))
+
+    return anchor_sequences, cold_candidates
 
 
-def stitch_history(long_hist, fresh_tail):
-    if len(fresh_tail) < 4:
-        return long_hist
-    if not long_hist:
-        return fresh_tail
-    tail_slice = fresh_tail[-220:]
-    for i in range(len(tail_slice) - 3, -1, -1):
-        a, b, c = tail_slice[i][0], tail_slice[i + 1][0], tail_slice[i + 2][0]
-        for j in range(len(long_hist) - 3, max(-1, len(long_hist) - 221), -1):
-            if long_hist[j][0] == a and long_hist[j + 1][0] == b and long_hist[j + 2][0] == c:
-                stitched = long_hist[:j] + tail_slice[i:]
-                if len(stitched) >= len(long_hist):
-                    return stitched
-                return long_hist
-    return fresh_tail if len(fresh_tail) >= len(long_hist) else long_hist
+def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None, forbidden_tails=None):
+    forbidden_tails = [t for t in (forbidden_tails or []) if len(t) >= 3]
+    anchor_seqs, cold_cands = extract_all_page_sequences(raw_content, spec)
+    max_jump = spec.get("max_jump", 25)
 
+    if existing_entries and len(existing_entries) >= 15:
+        best_res = None
+        best_rank = None
 
-def select_best_consensus(candidates, spec, existing_entries=None):
-    if len(candidates) == 1:
-        return candidates[0]["draws"], candidates[0]["url"], False
-
-    pool = candidates
-    verified_by_majority = False
-    if existing_entries and len(existing_entries) >= 30:
-        matching_existing = [
-            c for c in candidates
-            if compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)[0]
-        ]
-        if matching_existing:
-            pool = matching_existing
-            verified_by_majority = True
-
-    if len(pool) >= 2 and not verified_by_majority:
-        match_counts = []
-        for i, c in enumerate(pool):
-            matches = 0
-            for j, other in enumerate(pool):
-                if i == j:
-                    continue
-                ok, _ = compare_tail_sequences(c["draws"], other["draws"], min_consecutive=3)
-                if ok:
-                    matches += 1
-            match_counts.append(matches)
-        max_matches = max(match_counts)
-        if max_matches >= 1:
-            verified_by_majority = True
-            pool = [c for c, mc in zip(pool, match_counts) if mc == max_matches]
-
-    now = datetime.now()
-    is_macau = spec["id"] == "ttm"
-    best = pool[0]
-    best_score = -1e9
-
-    for i, c in enumerate(pool):
-        score = min(len(c["draws"]), 1500) * 0.02
-        if not spec["must_lotto"] and "pools" in c["url"].lower():
-            score += 60.0
-        if c["latest_date"]:
-            days_old = abs((now - c["latest_date"]).days)
-            if days_old <= 2:
-                date_bonus = 500.0 if (is_macau or len(c["draws"]) >= 300) else 80.0
-                score += date_bonus - (days_old * 20.0)
-            elif days_old > 15:
-                score -= 700.0
-        if existing_entries and len(existing_entries) >= 10:
-            ok_ex, extra_ex = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
-            if ok_ex:
-                score += 600.0
-                if 0 < extra_ex <= 30:
-                    score += min(extra_ex, 15) * 450.0
-        for j, other in enumerate(pool):
-            if i == j:
+        for tier, seq, latest_dt in anchor_seqs:
+            m = anchor_match_sequence(seq, existing_entries, max_jump=max_jump)
+            if not m:
                 continue
-            ok, extra = compare_tail_sequences(c["draws"], other["draws"], min_consecutive=3)
-            if ok:
-                score += 300.0
-                if 0 < extra <= 30:
-                    score += min(extra, 15) * 450.0
-        if score > best_score:
-            best_score = score
-            best = c
 
-    longest = max(pool, key=lambda x: len(x["draws"]))
-    if longest is not best and len(longest["draws"]) > len(best["draws"]) + 25:
-        ok, extra = compare_tail_sequences(best["draws"], longest["draws"], min_consecutive=3)
-        if ok and extra >= 0:
-            return stitch_history(longest["draws"], best["draws"]), best["url"], verified_by_majority
-        if ok and extra < 0:
-            return longest["draws"], longest["url"], verified_by_majority
+            new_draws = m["new_draws"]
+            stitched = existing_entries + new_draws if new_draws else existing_entries
+            if new_draws and matches_any_forbidden_tail(stitched, forbidden_tails):
+                continue
 
-    return best["draws"], best["url"], verified_by_majority
+            has_new_flag = 1 if m["new_count"] > 0 else (0 if m["new_count"] == 0 else -1)
+            deep_match = 1 if m["full_match_len"] >= min(8, len(existing_entries)) else 0
+            rank = (
+                deep_match,
+                has_new_flag,
+                tier,
+                m["full_match_len"],
+                -m["tail_offset"],
+                m["new_count"],
+                m["cand_len"],
+            )
+            if best_rank is None or rank > best_rank:
+                best_rank = rank
+                best_res = {
+                    "anchored": True,
+                    "tier": tier,
+                    "draws": stitched,
+                    "new_draws": new_draws,
+                    "new_count": m["new_count"],
+                    "anchor_len": m["anchor_len"],
+                    "full_match_len": m["full_match_len"],
+                    "latest_date": latest_dt,
+                }
+
+        return best_res
+
+    valid_cold = []
+    for seq, latest_dt in cold_cands:
+        if matches_any_forbidden_tail(seq, forbidden_tails):
+            continue
+        valid_cold.append((seq, latest_dt))
+
+    if not valid_cold:
+        return None
+    valid_cold.sort(key=lambda x: len(x[0]), reverse=True)
+    seq, latest_dt = valid_cold[0]
+    return {
+        "anchored": False,
+        "tier": 3,
+        "draws": seq,
+        "new_draws": seq,
+        "new_count": len(seq),
+        "anchor_len": 0,
+        "full_match_len": 0,
+        "latest_date": latest_dt,
+    }
 
 
 def sync_single_market(
@@ -1306,17 +1386,16 @@ def sync_single_market(
     host_valid_counts = {}
     host_fail_counts = {}
     host_has_fresh = set()
+
     for c in valid_candidates:
         h = urllib.parse.urlparse(c["url"]).netloc
         host_valid_counts[h] = host_valid_counts.get(h, 0) + 1
-        if existing_entries and len(existing_entries) >= 10:
-            ok_e, ex_e = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
-            if ok_e and ex_e > 0:
-                host_has_fresh.add(h)
+        if c.get("new_count", 0) > 0:
+            host_has_fresh.add(h)
 
-    is_macau = spec["id"] == "ttm"
     new_url_attempts = 0
     diag_notes = []
+    has_deep_memory = bool(existing_entries and len(existing_entries) >= 15)
 
     for url in candidate_urls:
         if url in tried_urls:
@@ -1338,90 +1417,81 @@ def sync_single_market(
         if not raw:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
             continue
-        draws, latest_dt = parse_all_table_draws(raw, spec, existing_entries=existing_entries)
-        if len(draws) < 12:
+
+        resolved = resolve_page_with_anchor(
+            raw,
+            spec,
+            existing_entries=existing_entries,
+            forbidden_tails=forbidden_tails,
+        )
+        if not resolved:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
-            diag_notes.append(f"{host}:kosong")
-            continue
-        if matches_any_forbidden_tail(draws, forbidden_tails):
-            host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
-            diag_notes.append(f"{host}:silang-skip")
+            diag_notes.append(f"{host}:no-anchor" if has_deep_memory else f"{host}:kosong")
             continue
 
-        valid_candidates.append({"url": url, "draws": draws, "latest_date": latest_dt})
+        resolved["url"] = url
+        resolved["host"] = host
+        valid_candidates.append(resolved)
         host_valid_counts[host] = host_valid_counts.get(host, 0) + 1
-        diag_notes.append(f"{host}={draws[-1][0]}")
 
-        has_fresh_draw = False
-        if existing_entries and len(existing_entries) >= 10:
-            ok_e, ex_e = compare_tail_sequences(draws, existing_entries, min_consecutive=3)
-            if ok_e and ex_e > 0:
+        nc = resolved["new_count"]
+        last4 = resolved["draws"][-1][0]
+        if has_deep_memory:
+            if nc > 0:
                 host_has_fresh.add(host)
-            for c in valid_candidates:
-                ok_c, ex_c = compare_tail_sequences(c["draws"], existing_entries, min_consecutive=3)
-                if ok_c and ex_c > 0:
-                    has_fresh_draw = True
-                    break
+                diag_notes.append(f"{host}=+{nc}({last4})")
+            elif nc == 0:
+                diag_notes.append(f"{host}=sama({last4})")
+            else:
+                diag_notes.append(f"{host}=lama({last4})")
         else:
-            has_fresh_draw = True
+            diag_notes.append(f"{host}={last4}")
 
-        distinct_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in valid_candidates}
-        if len(distinct_hosts) >= 2 and has_fresh_draw:
-            has_pair_match = False
-            for i in range(len(valid_candidates)):
-                for j in range(i + 1, len(valid_candidates)):
-                    if compare_tail_sequences(
-                        valid_candidates[i]["draws"],
-                        valid_candidates[j]["draws"],
-                        min_consecutive=3,
-                    )[0]:
-                        has_pair_match = True
-                        break
-                if has_pair_match:
+        if has_deep_memory:
+            fresh_cands = [c for c in valid_candidates if c["new_count"] > 0]
+            if len(fresh_cands) >= 2:
+                sigs = {}
+                for fc in fresh_cands:
+                    sig = tuple(x[0] for x in fc["new_draws"])
+                    sigs.setdefault(sig, set()).add(fc["host"])
+                if any(len(hosts) >= 2 for hosts in sigs.values()):
                     break
-            max_len = max(len(c["draws"]) for c in valid_candidates)
-            if has_pair_match and (is_macau or max_len >= 300):
-                break
-
+        distinct_hosts = {c["host"] for c in valid_candidates}
         if len(distinct_hosts) >= 4:
             break
 
     if not valid_candidates:
         return existing_entries, "cache", saved_winner_url, False, [], diag_notes
 
-    consensus, winner_url, verified_majority = select_best_consensus(
-        valid_candidates, spec, existing_entries=existing_entries
-    )
-    winner_host = urllib.parse.urlparse(winner_url).netloc or "situs"
+    if has_deep_memory:
+        fresh_cands = [c for c in valid_candidates if c["new_count"] > 0]
+        if fresh_cands:
+            sig_hosts = {}
+            for fc in fresh_cands:
+                sig = tuple(x[0] for x in fc["new_draws"])
+                sig_hosts.setdefault(sig, set()).add(fc["host"])
 
-    if not existing_entries:
-        return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
+            def score_fresh(fc):
+                sig = tuple(x[0] for x in fc["new_draws"])
+                consensus_cnt = len(sig_hosts.get(sig, set()))
+                return (
+                    consensus_cnt,
+                    fc.get("tier", 1),
+                    fc.get("full_match_len", 0),
+                    fc["new_count"],
+                    1 if (not spec["must_lotto"] and "pools" in fc["url"].lower()) else 0,
+                )
 
-    if len(existing_entries) < 500 and len(consensus) >= 1000:
-        ok_rec, extra_rec = compare_tail_sequences(consensus, existing_entries, min_consecutive=3)
-        if ok_rec and extra_rec >= 0:
-            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
-        if ok_rec and extra_rec < 0:
-            return stitch_history(consensus, existing_entries), winner_host, winner_url, True, valid_candidates, diag_notes
+            winner = max(fresh_cands, key=score_fresh)
+            return winner["draws"], winner["host"], winner["url"], True, valid_candidates, diag_notes
 
-    ok_mem, extra_in_consensus = compare_tail_sequences(consensus, existing_entries, min_consecutive=3)
+        same_cands = [c for c in valid_candidates if c["new_count"] == 0]
+        ref = same_cands[0] if same_cands else valid_candidates[0]
+        tag_src = ref["host"] if same_cands else f"cache-terbaru ({ref['host']})"
+        return existing_entries, tag_src, ref["url"], True, valid_candidates, diag_notes
 
-    if not ok_mem:
-        if verified_majority or len(existing_entries) < 30:
-            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
-        return existing_entries, f"ditahan ({winner_host})", "", True, valid_candidates, diag_notes
-
-    if extra_in_consensus < 0:
-        return existing_entries, f"cache-terbaru ({winner_host})", winner_url, True, valid_candidates, diag_notes
-
-    if extra_in_consensus == 0:
-        if len(consensus) > len(existing_entries) + 10:
-            return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
-        return existing_entries, winner_host, winner_url, True, valid_candidates, diag_notes
-
-    if len(consensus) >= len(existing_entries):
-        return consensus, winner_host, winner_url, True, valid_candidates, diag_notes
-    return stitch_history(existing_entries, consensus), winner_host, winner_url, True, valid_candidates, diag_notes
+    winner = max(valid_candidates, key=lambda c: len(c["draws"]))
+    return winner["draws"], winner["host"], winner["url"], True, valid_candidates, diag_notes
 
 
 def load_existing_data(path="data.json"):
@@ -1525,10 +1595,6 @@ def main():
         m_id = spec["id"]
         if not live_ok.get(m_id, False):
             return True
-        if str(sources.get(m_id, "")).startswith("ditahan"):
-            return True
-        if m_id == "sgp" and len(results.get("sgp", [])) < 500:
-            return True
         prev_draws = existing.get(m_id) or []
         curr_draws = results.get(m_id) or []
         has_new = bool(curr_draws) and (
@@ -1536,7 +1602,7 @@ def main():
             or curr_draws[-1][0] != prev_draws[-1][0]
             or len(curr_draws) != len(prev_draws)
         )
-        distinct_hosts = {urllib.parse.urlparse(c["url"]).netloc for c in stage1_candidates.get(m_id, [])}
+        distinct_hosts = {c["host"] for c in stage1_candidates.get(m_id, [])}
         if not has_new and len(distinct_hosts) < 3:
             return True
         return False

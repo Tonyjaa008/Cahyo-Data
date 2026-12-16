@@ -2,7 +2,6 @@ import base64
 import json
 import os
 import re
-import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +18,7 @@ except Exception:
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-BOT_VERSION = "v3.1 (Memory-Anchor + Auto-Fix SGP & Anti-Bocor Macau)"
+BOT_VERSION = "v4.0 (Memory-Anchor + Paito 4-Cell + Auto-Iframe + Tail-Repair)"
 WIB = timezone(timedelta(hours=7))
 
 DAYS_7 = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
@@ -42,8 +41,13 @@ BASE_HEADERS = {
     "Pragma": "no-cache",
 }
 
-HOST_FAIL_LOCK = threading.Lock()
-HOST_FAIL_COUNTS = {}
+IFRAME_SKIP_DOMAINS = (
+    "youtube.com", "youtu.be", "google.com", "googletagmanager.com",
+    "doubleclick.net", "googlesyndication.com", "facebook.com",
+    "instagram.com", "twitter.com", "t.me", "whatsapp.com",
+    "livechat", "tawk.to", "crisp.chat", "disqus.com", "cloudflare.com",
+    "recaptcha", "hcaptcha", "histats.com", "statcounter.com",
+)
 
 MARKETS = [
     {
@@ -56,12 +60,15 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
+            "https://datasdywap.com/",
             "https://datakeluaran7.com/data-sdy/",
             "https://datatogellengkap.info/data-sydney/",
-            "https://datakeluaran7.com/data-keluaran-sdy/",
-            "https://datakeluaran.org/data-sdy/",
+            "https://paitowarna.org/paito-warna-sdy/",
             "https://tabelpaito.com/data-keluaran-sdy/",
+            "https://paitowarna4d.com/paito-warna-sydney/",
             "https://paitowarna4d.com/data-sdy/",
+            "https://datakeluaran.org/data-sdy/",
+            "https://datakeluaran7.com/data-keluaran-sdy/",
         ],
     },
     {
@@ -75,10 +82,14 @@ MARKETS = [
         "max_jump": 25,
         "urls": [
             "https://datakeluaran7.com/data-sidney-lotto/",
-            "https://datatogellengkap.info/data-sydney-lotto/",
-            "https://datakeluaran7.com/data-sdy-lotto/",
-            "https://datakeluaran.org/data-sdy-lotto/",
+            "https://paitowarna.org/paito-warna-sydney-lotto/",
             "https://tabelpaito.com/data-keluaran-sdy-lotto/",
+            "https://paitowarna4d.com/paito-warna-sdy-lotto/",
+            "https://datatogellengkap.info/data-sydney-lotto/",
+            "https://datakeluaran.org/data-sdy-lotto/",
+            "https://paitopaman.com/paito-warna-sydney-lotto/",
+            "https://datakeluaran7.com/data-sdy-lotto/",
+            "https://paitowarna.org/paito-warna-sdy-lotto/",
             "https://paitowarna4d.com/data-sdy-lotto/",
         ],
     },
@@ -93,10 +104,14 @@ MARKETS = [
         "max_jump": 25,
         "urls": [
             "https://datakeluaran7.com/data-hongkong-lotto/",
-            "https://datatogellengkap.info/data-hongkong-lotto/",
-            "https://datakeluaran7.com/data-hk-lotto/",
-            "https://datakeluaran.org/data-hk-lotto/",
+            "https://paitowarna.org/paito-warna-hongkong-lotto/",
             "https://tabelpaito.com/data-keluaran-hk-lotto/",
+            "https://paitowarna4d.com/paito-warna-hk-lotto/",
+            "https://datatogellengkap.info/data-hongkong-lotto/",
+            "https://datakeluaran.org/data-hk-lotto/",
+            "https://paitopaman.com/paito-warna-hongkong-lotto/",
+            "https://datakeluaran7.com/data-hk-lotto/",
+            "https://paitowarna.org/paito-warna-hk-lotto/",
             "https://paitowarna4d.com/data-hk-lotto/",
         ],
     },
@@ -114,16 +129,16 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 25,
         "urls": [
+            "https://datahkpro.org/",
             "https://datakeluaran7.com/data-hk/",
+            "https://paitowarna.org/paito-warna-hk/",
+            "https://tabelpaito.com/data-keluaran-hk-pools/",
+            "https://paitowarna4d.com/paito-warna-hk/",
             "https://datatogellengkap.info/data-hongkong/",
             "https://datakeluaran.org/data-hk-pools/",
-            "https://tabelpaito.com/data-keluaran-hk-pools/",
-            "https://paitowarna4d.com/data-hk-pools/",
             "https://datakeluaran7.com/data-hk-pools/",
+            "https://paitowarna4d.com/data-hk-pools/",
             "https://datatogellengkap.info/data-hongkong-pools/",
-            "https://datakeluaran.org/data-hk/",
-            "https://tabelpaito.com/data-keluaran-hk/",
-            "https://paitowarna4d.com/data-hk/",
         ],
     },
     {
@@ -138,11 +153,14 @@ MARKETS = [
         "newest_bottom": True,
         "max_jump": 20,
         "urls": [
+            "https://drawsgp.com/",
             "https://datakeluaran7.com/data-keluaran-sgp/",
-            "https://datatogellengkap.info/data-sgp/",
-            "https://datakeluaran7.com/data-sgp/",
-            "https://datakeluaran.org/data-sgp/",
+            "https://paitowarna.org/paito-warna-sgp/",
             "https://tabelpaito.com/data-keluaran-sgp/",
+            "https://paitowarna4d.com/paito-warna-sgp/",
+            "https://datatogellengkap.info/data-sgp/",
+            "https://datakeluaran.org/data-sgp/",
+            "https://datakeluaran7.com/data-sgp/",
             "https://paitowarna4d.com/data-sgp/",
         ],
     },
@@ -158,9 +176,10 @@ MARKETS = [
         "urls": [
             "https://datatogellengkap.info/data-macau/",
             "https://datakeluaran7.com/data-macau/",
-            "https://datakeluaran.org/data-macau/",
+            "https://paitowarna.org/paito-warna-toto-macau/",
             "https://tabelpaito.com/data-keluaran-macau/",
             "https://paitowarna4d.com/data-macau/",
+            "https://datakeluaran.org/data-macau/",
         ],
     },
     {
@@ -175,8 +194,10 @@ MARKETS = [
         "urls": [
             "https://datatogellengkap.info/data-cambodia-togel/",
             "https://datakeluaran7.com/data-cambodia/",
-            "https://datakeluaran.org/data-cambodia/",
+            "https://paitowarna.org/paito-warna-cambodia/",
             "https://tabelpaito.com/data-keluaran-cambodia/",
+            "https://paitowarna4d.com/paito-warna-cambodia/",
+            "https://datakeluaran.org/data-cambodia/",
             "https://paitowarna4d.com/data-cambodia/",
         ],
     },
@@ -194,11 +215,14 @@ MARKETS = [
         "max_jump": 25,
         "urls": [
             "https://datakeluaran7.com/data-taiwan/",
+            "https://paitowarna.org/paito-warna-taiwan/",
+            "https://tabelpaito.com/data-keluaran-taiwan/",
+            "https://paitowarna4d.com/paito-warna-taiwan/",
             "https://datatogellengkap.info/data-taiwan/",
             "https://datakeluaran.org/data-taiwan/",
-            "https://tabelpaito.com/data-keluaran-taiwan/",
-            "https://paitowarna4d.com/data-taiwan/",
+            "https://paitopaman.com/paito-warna-taiwan/",
             "https://datakeluaran7.com/data-taiwan-lotto/",
+            "https://paitowarna4d.com/data-taiwan/",
         ],
     },
     {
@@ -213,8 +237,10 @@ MARKETS = [
         "urls": [
             "https://datakeluaran7.com/data-china/",
             "https://datatogellengkap.info/data-china/",
-            "https://datakeluaran.org/data-china/",
+            "https://paitowarna.org/paito-warna-china/",
             "https://tabelpaito.com/data-keluaran-china/",
+            "https://paitowarna4d.com/paito-warna-china/",
+            "https://datakeluaran.org/data-china/",
             "https://paitowarna4d.com/data-china/",
         ],
     },
@@ -232,12 +258,12 @@ MARKETS = [
         "max_jump": 25,
         "urls": [
             "https://datajapanpools.com/",
-            "https://datajapan.ink/",
             "https://datalaporan.com/",
             "https://japanloto.asia/",
-            "https://livedrawjapan.pro/",
+            "https://paitowarna.org/paito-warna-japan/",
             "https://datatogellengkap.info/data-japan/",
             "https://tabelpaito.com/data-keluaran-japan/",
+            "https://paitowarna4d.com/paito-warna-japan/",
         ],
     },
     {
@@ -255,17 +281,19 @@ MARKETS = [
         "urls": [
             "https://datakeluaran7.com/data-keluaran-bullseye/",
             "https://datatogellengkap.info/data-bullseye/",
-            "https://datakeluaran.org/data-bullseye/",
+            "https://paitowarna.org/paito-warna-bullseye/",
             "https://tabelpaito.com/data-keluaran-bullseye/",
-            "https://paitowarna4d.com/data-bullseye/",
+            "https://paitowarna4d.com/paito-warna-bullseye/",
+            "https://datakeluaran.org/data-bullseye/",
             "https://datakeluaran7.com/data-bullseye/",
+            "https://paitowarna4d.com/data-bullseye/",
         ],
     },
 ]
 
 
 def is_blocked_html(text: str) -> bool:
-    if not text or len(text) < 250:
+    if not text or len(text) < 220:
         return True
     sample = text[:3500].lower()
     block_markers = [
@@ -279,21 +307,6 @@ def is_blocked_html(text: str) -> bool:
         "page not found",
     ]
     return any(m in sample for m in block_markers)
-
-
-def is_host_dead(host: str) -> bool:
-    with HOST_FAIL_LOCK:
-        return HOST_FAIL_COUNTS.get(host, 0) >= 6
-
-
-def record_host_timeout(host: str):
-    with HOST_FAIL_LOCK:
-        HOST_FAIL_COUNTS[host] = HOST_FAIL_COUNTS.get(host, 0) + 1
-
-
-def record_host_ok(host: str):
-    with HOST_FAIL_LOCK:
-        HOST_FAIL_COUNTS[host] = 0
 
 
 def to_google_translate_proxy(original_url: str):
@@ -310,50 +323,51 @@ def to_google_translate_proxy(original_url: str):
 
 
 def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
-    host = urllib.parse.urlparse(url).netloc
-    if not allow_proxies and is_host_dead(host):
-        return None
-
+    """Return (html_text_or_None, reason_tag)."""
     ts = int(time.time())
     sep = "&" if "?" in url else "?"
     bust_url = f"{url}{sep}_cb={ts}"
+    last_reason = "err"
 
     if cffi_requests is not None:
-        try:
-            resp = cffi_requests.get(
-                bust_url,
-                headers=BASE_HEADERS,
-                impersonate="chrome124",
-                timeout=timeout,
-                verify=False,
-            )
-            if 200 <= resp.status_code < 300 and not is_blocked_html(resp.text):
-                record_host_ok(host)
-                return resp.text
-            if resp.status_code in (400, 404, 405):
-                resp2 = cffi_requests.get(
-                    url,
+        impersonations = ("chrome124", "safari15_5") if allow_proxies else ("chrome124",)
+        for imp in impersonations:
+            try:
+                resp = cffi_requests.get(
+                    bust_url,
                     headers=BASE_HEADERS,
-                    impersonate="chrome124",
+                    impersonate=imp,
                     timeout=timeout,
                     verify=False,
                 )
-                if 200 <= resp2.status_code < 300 and not is_blocked_html(resp2.text):
-                    record_host_ok(host)
-                    return resp2.text
-        except Exception:
-            record_host_timeout(host)
+                if 200 <= resp.status_code < 300 and not is_blocked_html(resp.text):
+                    return resp.text, "ok"
+                last_reason = f"http{resp.status_code}"
+                if resp.status_code in (400, 404, 405):
+                    resp2 = cffi_requests.get(
+                        url,
+                        headers=BASE_HEADERS,
+                        impersonate=imp,
+                        timeout=timeout,
+                        verify=False,
+                    )
+                    if 200 <= resp2.status_code < 300 and not is_blocked_html(resp2.text):
+                        return resp2.text, "ok"
+                    if resp2.status_code == 404:
+                        return None, "404"
+            except Exception:
+                last_reason = "timeout"
     else:
         try:
             resp = requests.get(bust_url, headers=BASE_HEADERS, timeout=timeout, verify=False)
             if 200 <= resp.status_code < 300 and not is_blocked_html(resp.text):
-                record_host_ok(host)
-                return resp.text
+                return resp.text, "ok"
+            last_reason = f"http{resp.status_code}"
         except Exception:
-            record_host_timeout(host)
+            last_reason = "timeout"
 
     if not allow_proxies:
-        return None
+        return None, last_reason
 
     encoded_bust = urllib.parse.quote(bust_url, safe="")
     gtrans_fresh = to_google_translate_proxy(bust_url)
@@ -363,13 +377,14 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
         ("gtrans", gtrans_fresh, BASE_HEADERS) if gtrans_fresh else None,
         ("jina_html", f"https://r.jina.ai/{bust_url}", {**jina_no_cache, "X-Return-Format": "html"}),
         ("allorigins", f"https://api.allorigins.win/get?url={encoded_bust}", BASE_HEADERS),
+        ("codetabs", f"https://api.codetabs.com/v1/proxy?quest={encoded_bust}", BASE_HEADERS),
     ]
     for item in proxy_attempts:
         if not item:
             continue
         mode, req_url, headers = item
         try:
-            resp = requests.get(req_url, headers=headers, timeout=5, verify=False)
+            resp = requests.get(req_url, headers=headers, timeout=6, verify=False)
             if resp.status_code < 200 or resp.status_code >= 300 or len(resp.text) < 200:
                 continue
             if mode == "allorigins":
@@ -379,21 +394,53 @@ def fetch_raw_html(url: str, timeout: int = 5, allow_proxies: bool = True):
                     b64 = contents.split(";base64,", 1)[1].strip()
                     contents = base64.b64decode(b64).decode("utf-8", errors="ignore")
                 if not is_blocked_html(contents):
-                    return contents
+                    return contents, f"proxy:{mode}"
             else:
                 if not is_blocked_html(resp.text):
-                    return resp.text
+                    return resp.text, f"proxy:{mode}"
         except Exception:
             continue
-    return None
+    return None, f"blk({last_reason})"
 
 
-def interleave_urls_by_host(urls):
-    buckets = {}
-    host_order = []
+def extract_iframe_urls(raw_html: str, page_url: str):
+    if not raw_html or "<iframe" not in raw_html.lower():
+        return []
+    found = []
+    try:
+        soup = BeautifulSoup(raw_html, "lxml")
+        for ifr in soup.find_all("iframe"):
+            src = (ifr.get("src") or ifr.get("data-src") or ifr.get("data-lazy-src") or "").strip()
+            if not src or src.startswith(("about:", "javascript:", "data:")):
+                continue
+            full = urllib.parse.urljoin(page_url, src)
+            if not full.startswith("http"):
+                continue
+            low = full.lower()
+            if any(skip in low for skip in IFRAME_SKIP_DOMAINS):
+                continue
+            full = re.sub(r"[?&]_cb=\d+", "", full)
+            if full not in found and full != page_url:
+                found.append(full)
+    except Exception:
+        pass
+    return found[:3]
+
+
+def interleave_urls_by_host(urls, pin_first=None):
+    pinned = []
+    rest = []
     for u in urls:
         if not u:
             continue
+        if pin_first and u == pin_first and u not in pinned:
+            pinned.append(u)
+        elif u not in rest:
+            rest.append(u)
+
+    buckets = {}
+    host_order = []
+    for u in rest:
         h = urllib.parse.urlparse(u).netloc or u
         if h not in buckets:
             buckets[h] = []
@@ -401,13 +448,15 @@ def interleave_urls_by_host(urls):
         if u not in buckets[h]:
             buckets[h].append(u)
 
-    ordered = []
+    ordered = list(pinned)
     idx = 0
     while True:
         added = False
         for h in host_order:
             if idx < len(buckets[h]):
-                ordered.append(buckets[h][idx])
+                u = buckets[h][idx]
+                if u not in ordered:
+                    ordered.append(u)
                 added = True
         if not added:
             break
@@ -420,12 +469,17 @@ def discover_homepage_links():
     homepages = [
         "https://datakeluaran7.com/",
         "https://datatogellengkap.info/",
+        "https://paitowarna.org/",
+        "https://tabelpaito.com/",
+        "https://paitowarna4d.com/",
+        "https://datakeluaran.org/",
     ]
 
     def fetch_home(h_url):
-        return h_url, fetch_raw_html(h_url, timeout=5, allow_proxies=True)
+        html_txt, _ = fetch_raw_html(h_url, timeout=5, allow_proxies=True)
+        return h_url, html_txt
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         pages = list(pool.map(fetch_home, homepages))
 
     for home, raw in pages:
@@ -453,7 +507,9 @@ def discover_homepage_links():
 
                 href = re.sub(r"[?&]_cb=\d+", "", href)
                 combined = f"{href.lower()} {text}"
-                if any(x in combined for x in ["45", "metro", "siang", "sore", "pagi", "6d", "live", "prediksi"]):
+                if any(x in combined for x in ["45", "metro", "siang", "sore", "pagi", "6d", "prediksi", "syair", "buku-mimpi", "angkanet-bbfs"]):
+                    continue
+                if "live" in combined and not any(x in combined for x in ["data", "keluaran", "paito", "result"]):
                     continue
 
                 for spec in MARKETS:
@@ -498,11 +554,18 @@ def is_header_row(text: str) -> bool:
         return True
     if "periode" in low and "result" in low:
         return True
+    if "as" in low and "kop" in low and "kep" in low:
+        return True
     if "tanggal" in low and any(
         w in low for w in ["periode", "result", "keluaran", "hari", "jam", "putaran", "wib", "13:00", "16:00"]
     ):
         return True
     return False
+
+
+def is_macau_style_header(headers) -> bool:
+    joined = " ".join(headers).lower()
+    return any(w in joined for w in ["putaran", "13:00", "16:00", "19:00", "22:00", "00:01", "p1", "p2", "p3"])
 
 
 def contains_full_date(text: str) -> bool:
@@ -639,6 +702,82 @@ def get_local_title_and_year(tbl):
     return local_title, found_year
 
 
+def extract_paito_digit_row(cells, default_year, is_macau=False, is_sgp=False):
+    """
+    Parser khusus tabel Paito Warna di mana 1 angka 4D dipecah menjadi 4 sel <td> terpisah
+    (AS | KOP | KEPALA | EKOR), misalnya 28 sel/baris untuk 7 hari atau 20 sel/baris untuk SGP 5 hari.
+    """
+    row_date = None
+    explicit_yr = None
+    date_prefix = ""
+    yr = default_year
+
+    runs = []
+    cur_run = []
+    cur_start = -1
+
+    for idx, raw in enumerate(cells):
+        txt = raw.replace("\u00a0", " ").strip()
+        if re.fullmatch(r"\d", txt):
+            if not cur_run:
+                cur_start = idx
+            cur_run.append(txt)
+            continue
+
+        if cur_run:
+            runs.append((cur_start, cur_run))
+            cur_run = []
+            cur_start = -1
+
+        if not txt or txt in ("-", "----", "***", "xxxx", "|"):
+            continue
+        dt = try_parse_date(txt, default_year)
+        if dt and extract_clean_4d(txt) is None:
+            row_date = dt
+            explicit_yr = dt.year
+            date_prefix = txt
+            yr = dt.year
+            continue
+        if idx == 0 and re.fullmatch(r"202\d", txt):
+            yr = int(txt)
+            explicit_yr = yr
+
+    if cur_run:
+        runs.append((cur_start, cur_run))
+
+    draws4d = []
+    for start_idx, digits in runs:
+        L = len(digits)
+        if L < 4:
+            continue
+        if L % 4 == 0:
+            use = digits
+        elif start_idx == 0 and (L - 1) % 4 == 0:
+            use = digits[1:]
+        else:
+            use = digits[: (L // 4) * 4]
+        for i in range(0, len(use), 4):
+            draws4d.append("".join(use[i : i + 4]))
+
+    if not draws4d:
+        return None, None, []
+
+    valid = []
+    for k, num4d in enumerate(draws4d):
+        if is_macau:
+            col_label = f"Putaran {k + 1}"
+        elif row_date is not None and len(draws4d) == 1:
+            col_label = DAYS_7[row_date.weekday()]
+        elif is_sgp and len(draws4d) <= 5:
+            col_label = DAYS_5_SGP[k % 5]
+        else:
+            col_label = DAYS_7[k % 7]
+        lbl = f"{col_label} ({date_prefix})" if date_prefix else f"{col_label} ({yr})"
+        valid.append((num4d, lbl))
+
+    return row_date, explicit_yr, valid
+
+
 def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False, is_sgp=False):
     valid = []
     row_date = None
@@ -672,7 +811,7 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
 
         draw_counter += 1
         col_label = ""
-        if row_date is not None and not is_macau:
+        if row_date is not None and not is_macau and len(cells) <= 4:
             col_label = DAYS_7[row_date.weekday()]
         elif c < len(headers):
             h = headers[c].strip()
@@ -693,6 +832,10 @@ def extract_calendar_row(cells, headers, default_year, max_cols, is_macau=False,
 
         lbl = f"{col_label} ({date_prefix})" if date_prefix else f"{col_label} ({yr})"
         valid.append((cand, lbl))
+
+    # Jika tidak ada sel 4D utuh, otomatis coba parser Paito Warna (1 digit per sel)
+    if not valid and len(cells) >= 4:
+        return extract_paito_digit_row(cells, default_year, is_macau=is_macau, is_sgp=is_sgp)
 
     return row_date, explicit_yr, valid
 
@@ -785,17 +928,36 @@ def is_corrupted_non_macau_memory(spec, entries, macau_pool):
     return False
 
 
-def has_year_regression(existing_entries, new_draws):
-    if not new_draws:
+def has_explicit_date_regression(existing_entries, new_draws):
+    if not new_draws or not existing_entries:
         return False
-    prev_yr = extract_year(existing_entries[-1][1]) if existing_entries else None
+    prev_dt = try_parse_date(existing_entries[-1][1], datetime.now(WIB).year)
+    if prev_dt is None:
+        return False
     for _, lbl in new_draws:
-        yr = extract_year(lbl)
-        if yr is not None:
-            if prev_yr is not None and yr < prev_yr:
-                return True
-            prev_yr = yr
+        dt = try_parse_date(lbl, datetime.now(WIB).year)
+        if dt is not None and (prev_dt - dt).days > 10:
+            return True
     return False
+
+
+def normalize_new_draw_years(existing_entries, new_draws):
+    if not new_draws:
+        return new_draws
+    curr_yr = datetime.now(WIB).year
+    min_yr = curr_yr
+    if existing_entries:
+        last_yr = extract_year(existing_entries[-1][1])
+        if last_yr is not None:
+            min_yr = max(last_yr, curr_yr)
+    fixed = []
+    for num, lbl in new_draws:
+        if not contains_full_date(lbl):
+            lbl_yr = extract_year(lbl)
+            if lbl_yr is not None and lbl_yr < min_yr:
+                lbl = re.sub(r"\(202[0-9]\)", f"({min_yr})", lbl)
+        fixed.append((num, lbl))
+    return fixed
 
 
 def contains_recent_memory_repeat(new_draws, existing):
@@ -822,8 +984,10 @@ def anchor_match_sequence(candidate, existing, max_jump=25):
     max_offset = min(15, ex_len - 3)
     anchor_lengths = (4, 3, 2) if ex_len >= 10 else (3, 2)
 
-    best_match = None
-    best_key = None
+    best_exact = None
+    best_exact_key = None
+    best_repair = None
+    best_repair_key = None
 
     for anchor_len in anchor_lengths:
         if ex_len < anchor_len or cand_len < anchor_len:
@@ -842,22 +1006,6 @@ def anchor_match_sequence(candidate, existing, max_jump=25):
                 after_anchor_cand = cand_nums[pos + anchor_len :]
                 rem_cand = len(after_anchor_cand)
 
-                overlap_after = min(rem_ex, rem_cand)
-                if overlap_after > 0:
-                    expected_after = ex_nums[ex_len - rem_ex : ex_len - rem_ex + overlap_after]
-                    if after_anchor_cand[:overlap_after] != expected_after:
-                        continue
-
-                new_count = rem_cand - rem_ex
-                if new_count > max_jump:
-                    continue
-
-                new_draws = candidate[pos + anchor_len + rem_ex :] if new_count > 0 else []
-                if new_draws and has_year_regression(existing, new_draws):
-                    continue
-                if new_draws and contains_recent_memory_repeat(new_draws, existing):
-                    continue
-
                 back_match = 0
                 ci = pos - 1
                 ei = start_ex - 1
@@ -868,30 +1016,79 @@ def anchor_match_sequence(candidate, existing, max_jump=25):
                         ei -= 1
                     else:
                         break
-                full_match_len = anchor_len + overlap_after + back_match
 
-                key = (
-                    full_match_len,
-                    1 if new_count > 0 else (0 if new_count == 0 else -1),
-                    -offset,
-                    new_count,
+                overlap_after = min(rem_ex, rem_cand)
+                expected_after = (
+                    ex_nums[ex_len - rem_ex : ex_len - rem_ex + overlap_after]
+                    if overlap_after > 0
+                    else []
                 )
-                if best_key is None or key > best_key:
-                    best_key = key
-                    best_match = {
-                        "matched": True,
-                        "anchor_len": anchor_len,
-                        "full_match_len": full_match_len,
-                        "new_draws": new_draws,
-                        "new_count": new_count,
-                        "tail_offset": offset,
-                        "cand_len": cand_len,
-                    }
+                exact_after = (overlap_after == 0) or (after_anchor_cand[:overlap_after] == expected_after)
 
-        if best_match is not None:
-            break
+                if exact_after:
+                    new_count = rem_cand - rem_ex
+                    if new_count > max_jump:
+                        continue
+                    new_draws = candidate[pos + anchor_len + rem_ex :] if new_count > 0 else []
+                    if new_draws and has_explicit_date_regression(existing, new_draws):
+                        continue
+                    if new_draws and contains_recent_memory_repeat(new_draws, existing):
+                        continue
+                    new_draws = normalize_new_draw_years(existing, new_draws)
+                    full_match_len = anchor_len + overlap_after + back_match
+                    key = (
+                        full_match_len,
+                        1 if new_count > 0 else (0 if new_count == 0 else -1),
+                        -offset,
+                        new_count,
+                    )
+                    if best_exact_key is None or key > best_exact_key:
+                        best_exact_key = key
+                        best_exact = {
+                            "matched": True,
+                            "repaired": False,
+                            "trim_tail": 0,
+                            "anchor_len": anchor_len,
+                            "full_match_len": full_match_len,
+                            "new_draws": new_draws,
+                            "new_count": new_count,
+                            "tail_offset": offset,
+                            "cand_len": cand_len,
+                        }
+                elif rem_ex <= 2 and (anchor_len + back_match) >= 10:
+                    if rem_cand <= 0 or rem_cand > max_jump + rem_ex:
+                        continue
+                    repaired_tail = candidate[pos + anchor_len :]
+                    if has_explicit_date_regression(existing[:-rem_ex], repaired_tail):
+                        continue
+                    if contains_recent_memory_repeat(repaired_tail, existing[:-rem_ex]):
+                        continue
+                    repaired_tail = normalize_new_draw_years(existing[:-rem_ex], repaired_tail)
+                    full_match_len = anchor_len + back_match
+                    new_count = len(repaired_tail) - rem_ex
+                    if new_count < 0:
+                        continue
+                    key = (full_match_len, new_count, -rem_ex)
+                    if best_repair_key is None or key > best_repair_key:
+                        best_repair_key = key
+                        best_repair = {
+                            "matched": True,
+                            "repaired": True,
+                            "trim_tail": rem_ex,
+                            "anchor_len": anchor_len,
+                            "full_match_len": full_match_len,
+                            "new_draws": repaired_tail,
+                            "new_count": max(1, new_count),
+                            "tail_offset": offset,
+                            "cand_len": cand_len,
+                        }
 
-    return best_match
+        if best_exact is not None and (best_exact["new_count"] >= 0 or best_exact["full_match_len"] >= 10):
+            return best_exact
+
+    if best_repair is not None and (best_exact is None or best_repair["full_match_len"] > best_exact["full_match_len"]):
+        return best_repair
+    return best_exact
 
 
 def flatten_year_block_rows(rows, year_val, current_year, reverse_rows=False):
@@ -1047,7 +1244,10 @@ def extract_all_page_sequences(raw_content: str, spec: dict, use_strict_title_fi
                     if not headers and is_header_row(plain):
                         headers = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in cells]
 
-                is_multi_col = max_cols >= 5
+                if not is_macau and is_macau_style_header(headers):
+                    continue
+
+                is_multi_col = max_cols >= 4
                 active_yr = table_yr or current_year
                 current_block = {"year": table_yr, "rows": []}
                 table_dated_rows = []
@@ -1080,13 +1280,11 @@ def extract_all_page_sequences(raw_content: str, spec: dict, use_strict_title_fi
                         continue
 
                     cell_texts = [c.get_text(" ", strip=True) for c in cells]
-                    if is_multi_col:
+                    if is_multi_col and len(cell_texts) >= 4:
                         rdt, row_yr, items = extract_calendar_row(
                             cell_texts, headers, active_yr, max_cols, is_macau=is_macau, is_sgp=is_sgp
                         )
                         if not items:
-                            continue
-                        if not is_macau and rdt is not None and len(items) >= 2:
                             continue
                         if rdt is not None:
                             table_dated_rows.append((rdt, items))
@@ -1168,26 +1366,26 @@ def extract_all_page_sequences(raw_content: str, spec: dict, use_strict_title_fi
                 continue
             joined = " ".join(parts)
             if is_header_row(joined):
-                if len(parts) >= 5:
+                if len(parts) >= 4:
                     in_multi = True
                     max_cols = len(parts)
                     md_headers = parts
                 else:
                     in_multi = False
                 continue
-            if len(parts) >= 5:
+            if len(parts) >= 4:
                 in_multi = True
                 max_cols = max(max_cols, len(parts))
             looks_3col = len(parts) <= 4 and (
                 bool(re.search(r"[A-Za-z]{2,6}\s*-\s*\d{3,5}", joined)) or contains_full_date(joined)
             )
             if in_multi and not looks_3col:
+                if not is_macau and is_macau_style_header(md_headers):
+                    continue
                 rdt, row_yr, items = extract_calendar_row(
                     parts, md_headers, active_yr, max_cols, is_macau=is_macau, is_sgp=is_sgp
                 )
                 if not items:
-                    continue
-                if not is_macau and rdt is not None and len(items) >= 2:
                     continue
                 if rdt is not None:
                     md_dated.append((rdt, items))
@@ -1337,15 +1535,18 @@ def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None
                 continue
 
             new_draws = m["new_draws"]
-            stitched = existing_entries + new_draws if new_draws else existing_entries
+            base_hist = existing_entries[:-m["trim_tail"]] if m.get("trim_tail", 0) > 0 else existing_entries
+            stitched = base_hist + new_draws if new_draws else base_hist
             if new_draws and matches_any_forbidden_pool(stitched, forbidden_pools):
                 continue
 
+            is_exact = 0 if m.get("repaired", False) else 1
             has_new_flag = 1 if m["new_count"] > 0 else (0 if m["new_count"] == 0 else -1)
             deep_match = 1 if m["full_match_len"] >= min(8, len(existing_entries)) else 0
             rank = (
                 deep_match,
                 has_new_flag,
+                is_exact,
                 tier,
                 m["full_match_len"],
                 -m["tail_offset"],
@@ -1356,6 +1557,7 @@ def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None
                 best_rank = rank
                 best_res = {
                     "anchored": True,
+                    "repaired": m.get("repaired", False),
                     "tier": tier,
                     "draws": stitched,
                     "new_draws": new_draws,
@@ -1379,6 +1581,7 @@ def resolve_page_with_anchor(raw_content: str, spec: dict, existing_entries=None
     seq, latest_dt = valid_cold[0]
     return {
         "anchored": False,
+        "repaired": False,
         "tier": 3,
         "draws": seq,
         "new_draws": seq,
@@ -1398,6 +1601,7 @@ def sync_single_market(
     macau_pool=None,
     allow_proxies=True,
     pre_candidates=None,
+    pre_dead_urls=None,
     max_new_url_attempts=None,
 ):
     forbidden_pools = [p for p in (forbidden_pools or []) if len(p) >= 3]
@@ -1414,13 +1618,15 @@ def sync_single_market(
     for u in spec["urls"] + discovered_urls.get(spec["id"], []):
         if u and u not in raw_urls:
             raw_urls.append(u)
-    if saved_winner_url and saved_winner_url.startswith("http") and saved_winner_url not in raw_urls:
-        raw_urls.append(saved_winner_url)
+    pin_url = saved_winner_url if (saved_winner_url and saved_winner_url.startswith("http")) else None
+    if pin_url and pin_url not in raw_urls:
+        raw_urls.insert(0, pin_url)
 
-    candidate_urls = interleave_urls_by_host(raw_urls)
+    candidate_urls = interleave_urls_by_host(raw_urls, pin_first=pin_url)
 
     valid_candidates = list(pre_candidates) if pre_candidates else []
-    tried_urls = {c["url"] for c in valid_candidates}
+    dead_urls = set(pre_dead_urls) if pre_dead_urls else set()
+    tried_urls = {c["url"] for c in valid_candidates} | dead_urls
     host_valid_counts = {}
     host_fail_counts = {}
     host_has_fresh = set()
@@ -1451,9 +1657,13 @@ def sync_single_market(
         tried_urls.add(url)
         new_url_attempts += 1
 
-        raw = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
+        raw, reason = fetch_raw_html(url, timeout=5, allow_proxies=allow_proxies)
         if not raw:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
+            if reason == "404":
+                dead_urls.add(url)
+            if allow_proxies:
+                diag_notes.append(f"{host}:{reason}")
             continue
 
         resolved = resolve_page_with_anchor(
@@ -1462,28 +1672,57 @@ def sync_single_market(
             existing_entries=existing_entries,
             forbidden_pools=forbidden_pools,
         )
+        used_url = url
+        used_host = host
+
+        # Ikuti <iframe> jika halaman induk tidak memuat tabel cocok
+        if not resolved:
+            iframes = extract_iframe_urls(raw, url)
+            for ifr_url in iframes:
+                if ifr_url in tried_urls:
+                    continue
+                tried_urls.add(ifr_url)
+                ifr_raw, _ = fetch_raw_html(ifr_url, timeout=5, allow_proxies=allow_proxies)
+                if not ifr_raw:
+                    continue
+                ifr_res = resolve_page_with_anchor(
+                    ifr_raw,
+                    spec,
+                    existing_entries=existing_entries,
+                    forbidden_pools=forbidden_pools,
+                )
+                if ifr_res:
+                    resolved = ifr_res
+                    used_url = ifr_url
+                    used_host = urllib.parse.urlparse(ifr_url).netloc or host
+                    break
+
         if not resolved:
             host_fail_counts[host] = host_fail_counts.get(host, 0) + 1
+            dead_urls.add(url)
             diag_notes.append(f"{host}:no-anchor" if has_deep_memory else f"{host}:kosong")
             continue
 
-        resolved["url"] = url
-        resolved["host"] = host
+        resolved["url"] = used_url
+        resolved["host"] = used_host
         valid_candidates.append(resolved)
-        host_valid_counts[host] = host_valid_counts.get(host, 0) + 1
+        host_valid_counts[used_host] = host_valid_counts.get(used_host, 0) + 1
 
         nc = resolved["new_count"]
         last4 = resolved["draws"][-1][0]
         if has_deep_memory:
-            if nc > 0:
-                host_has_fresh.add(host)
-                diag_notes.append(f"{host}=+{nc}({last4})")
+            if resolved.get("repaired"):
+                host_has_fresh.add(used_host)
+                diag_notes.append(f"{used_host}=repair({last4})")
+            elif nc > 0:
+                host_has_fresh.add(used_host)
+                diag_notes.append(f"{used_host}=+{nc}({last4})")
             elif nc == 0:
-                diag_notes.append(f"{host}=sama({last4})")
+                diag_notes.append(f"{used_host}=sama({last4})")
             else:
-                diag_notes.append(f"{host}=lama({last4})")
+                diag_notes.append(f"{used_host}=lama({last4})")
         else:
-            diag_notes.append(f"{host}={last4}({len(resolved['draws'])})")
+            diag_notes.append(f"{used_host}={last4}({len(resolved['draws'])})")
 
         if has_deep_memory:
             fresh_cands = [c for c in valid_candidates if c["new_count"] > 0]
@@ -1499,7 +1738,7 @@ def sync_single_market(
             break
 
     if not valid_candidates:
-        return existing_entries, "cache", saved_winner_url, False, [], diag_notes
+        return existing_entries, "cache", saved_winner_url, False, [], dead_urls, diag_notes
 
     if has_deep_memory:
         fresh_cands = [c for c in valid_candidates if c["new_count"] > 0]
@@ -1514,6 +1753,7 @@ def sync_single_market(
                 consensus_cnt = len(sig_hosts.get(sig, set()))
                 return (
                     consensus_cnt,
+                    0 if fc.get("repaired") else 1,
                     fc.get("tier", 1),
                     fc.get("full_match_len", 0),
                     fc["new_count"],
@@ -1521,15 +1761,15 @@ def sync_single_market(
                 )
 
             winner = max(fresh_cands, key=score_fresh)
-            return winner["draws"], winner["host"], winner["url"], True, valid_candidates, diag_notes
+            return winner["draws"], winner["host"], winner["url"], True, valid_candidates, dead_urls, diag_notes
 
         same_cands = [c for c in valid_candidates if c["new_count"] == 0]
         ref = same_cands[0] if same_cands else valid_candidates[0]
         tag_src = ref["host"] if same_cands else f"cache-terbaru ({ref['host']})"
-        return existing_entries, tag_src, ref["url"], True, valid_candidates, diag_notes
+        return existing_entries, tag_src, ref["url"], True, valid_candidates, dead_urls, diag_notes
 
     winner = max(valid_candidates, key=lambda c: len(c["draws"]))
-    return winner["draws"], winner["host"], winner["url"], True, valid_candidates, diag_notes
+    return winner["draws"], winner["host"], winner["url"], True, valid_candidates, dead_urls, diag_notes
 
 
 def load_existing_data(path="data.json"):
@@ -1563,6 +1803,7 @@ def main():
     winner_urls = {}
     live_ok = {}
     stage1_candidates = {}
+    stage1_dead_urls = {}
     diag_map = {}
 
     def get_clean_saved_url(m_id: str) -> str:
@@ -1593,7 +1834,7 @@ def main():
 
     def worker_priority(spec):
         m_id = spec["id"]
-        draws, src, w_url, ok, cands, notes = sync_single_market(
+        draws, src, w_url, ok, cands, dead_u, notes = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
@@ -1601,22 +1842,23 @@ def main():
             macau_pool=get_macau_pool() if m_id != "ttm" else [],
             allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok, cands, notes
+        return m_id, draws, src, w_url, ok, cands, dead_u, notes
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_priority, priority_specs):
+        for m_id, draws, src, w_url, ok, cands, dead_u, notes in pool.map(worker_priority, priority_specs):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
             stage1_candidates[m_id] = cands
+            stage1_dead_urls[m_id] = dead_u
             diag_map[m_id] = list(notes)
 
     other_specs = [m for m in MARKETS if m["id"] not in priority_ids]
 
     def worker_fast(spec):
         m_id = spec["id"]
-        draws, src, w_url, ok, cands, notes = sync_single_market(
+        draws, src, w_url, ok, cands, dead_u, notes = sync_single_market(
             spec,
             {},
             existing.get(m_id, []),
@@ -1625,15 +1867,16 @@ def main():
             macau_pool=get_macau_pool(),
             allow_proxies=False,
         )
-        return m_id, draws, src, w_url, ok, cands, notes
+        return m_id, draws, src, w_url, ok, cands, dead_u, notes
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for m_id, draws, src, w_url, ok, cands, notes in pool.map(worker_fast, other_specs):
+        for m_id, draws, src, w_url, ok, cands, dead_u, notes in pool.map(worker_fast, other_specs):
             results[m_id] = draws
             sources[m_id] = src
             winner_urls[m_id] = w_url
             live_ok[m_id] = ok
             stage1_candidates[m_id] = cands
+            stage1_dead_urls[m_id] = dead_u
             diag_map[m_id] = list(notes)
 
     def needs_stage2(spec):
@@ -1650,13 +1893,13 @@ def main():
             or len(curr_draws) != len(prev_draws)
         )
         distinct_hosts = {c["host"] for c in stage1_candidates.get(m_id, [])}
-        if not has_new and len(distinct_hosts) < 3:
+        if not has_new and len(distinct_hosts) < 2:
             return True
         return False
 
     retry_specs = [m for m in MARKETS if needs_stage2(m)]
     if retry_specs:
-        print(f"[RETRY] Cek silang & proxy untuk {len(retry_specs)} pasaran: {[m['id'] for m in retry_specs]}")
+        print(f"[RETRY] Cek silang Paito & proxy untuk {len(retry_specs)} pasaran: {[m['id'] for m in retry_specs]}")
         discovered = discover_homepage_links()
 
         prio_retries = [s for s in retry_specs if s["id"] in priority_ids]
@@ -1665,8 +1908,9 @@ def main():
         def worker_retry(spec):
             m_id = spec["id"]
             pre_cands = stage1_candidates.get(m_id, [])
-            max_extra = 6 if pre_cands else 8
-            draws, src, w_url, ok, _, notes = sync_single_market(
+            pre_dead = stage1_dead_urls.get(m_id, set())
+            max_extra = 5 if pre_cands else 8
+            draws, src, w_url, ok, _, _, notes = sync_single_market(
                 spec,
                 discovered,
                 results.get(m_id) or existing.get(m_id, []),
@@ -1675,6 +1919,7 @@ def main():
                 macau_pool=get_macau_pool() if m_id != "ttm" else [],
                 allow_proxies=True,
                 pre_candidates=pre_cands,
+                pre_dead_urls=pre_dead,
                 max_new_url_attempts=max_extra,
             )
             return m_id, draws, src, w_url, ok, notes
@@ -1690,7 +1935,7 @@ def main():
                         live_ok[m_id] = ok
 
         if other_retries:
-            with ThreadPoolExecutor(max_workers=4) as pool:
+            with ThreadPoolExecutor(max_workers=5) as pool:
                 for m_id, draws, src, w_url, ok, notes in pool.map(worker_retry, other_retries):
                     diag_map.setdefault(m_id, []).extend(notes)
                     if ok or not results.get(m_id):

@@ -1,0 +1,1194 @@
+import argparse
+import json
+import math
+import os
+import sys
+import time
+import warnings
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+from scipy.optimize import minimize
+
+warnings.filterwarnings("ignore")
+
+AI_ENGINE_VERSION = "v1.0 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1)"
+WIB = timezone(timedelta(hours=7))
+
+# Heavy ML backends (terpasang penuh di GitHub Actions workflow)
+try:
+    import lightgbm as lgb
+except Exception:
+    lgb = None
+
+try:
+    import xgboost as xgb
+except Exception:
+    xgb = None
+
+try:
+    from catboost import CatBoostClassifier
+except Exception:
+    CatBoostClassifier = None
+
+try:
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+    # 2 thread optimal untuk tensor sequence batch kecil di CPU (hindari overhead sinkronisasi OpenMP)
+    torch.set_num_threads(2)
+except Exception:
+    torch = None
+    nn = None
+    F = None
+
+from sklearn.ensemble import HistGradientBoostingClassifier
+
+# =============================================================================
+# 1. MAPPING & UTILITY HELPERS
+# =============================================================================
+PAIR_TO_IDX = {}
+IDX_TO_PAIR = []
+for _a in range(10):
+    for _b in range(_a, 10):
+        PAIR_TO_IDX[(_a, _b)] = len(IDX_TO_PAIR)
+        IDX_TO_PAIR.append((_a, _b))
+
+
+def unordered_pair_idx(k: int, e: int) -> int:
+    return PAIR_TO_IDX[(k, e) if k <= e else (e, k)]
+
+
+def parse_dow(label: str) -> int:
+    low = label.lower()
+    if "sen" in low:
+        return 0
+    if "sel" in low:
+        return 1
+    if "rab" in low:
+        return 2
+    if "kam" in low:
+        return 3
+    if "jum" in low:
+        return 4
+    if "sab" in low:
+        return 5
+    if "min" in low:
+        return 6
+    return 0
+
+
+def parse_market_draws(raw_list):
+    rows = []
+    for item in raw_list:
+        if "|" in item:
+            num, lbl = item.split("|", 1)
+        else:
+            num, lbl = item, ""
+        num = num.strip()
+        if len(num) == 4 and num.isdigit():
+            d0, d1, d2, d3 = int(num[0]), int(num[1]), int(num[2]), int(num[3])
+            rows.append((d0, d1, d2, d3, d2 * 10 + d3, parse_dow(lbl), num, lbl))
+    if not rows:
+        return None
+    return {
+        "as": np.array([r[0] for r in rows], dtype=np.int64),
+        "kop": np.array([r[1] for r in rows], dtype=np.int64),
+        "kep": np.array([r[2] for r in rows], dtype=np.int64),
+        "ek": np.array([r[3] for r in rows], dtype=np.int64),
+        "n2d": np.array([r[4] for r in rows], dtype=np.int64),
+        "dow": np.array([r[5] for r in rows], dtype=np.int64),
+        "nums": [r[6] for r in rows],
+        "labels": [r[7] for r in rows],
+        "count": len(rows),
+    }
+
+
+def safe_normalize(p: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    p = np.asarray(p, dtype=np.float64)
+    p = np.where(np.isfinite(p) & (p > 0.0), p, 0.0) + eps
+    s = p.sum()
+    if s <= 0.0 or not np.isfinite(s):
+        return np.full_like(p, 1.0 / len(p))
+    return p / s
+
+
+def shrink_prob(p: np.ndarray, alpha: float = 0.15) -> np.ndarray:
+    p = safe_normalize(p)
+    u = 1.0 / len(p)
+    return (1.0 - alpha) * p + alpha * u
+
+
+def expand_proba_to_classes(proba: np.ndarray, classes: np.ndarray, n_classes: int) -> np.ndarray:
+    out = np.full((proba.shape[0], n_classes), 1e-6, dtype=np.float64)
+    for col_i, cls_val in enumerate(classes):
+        ci = int(cls_val)
+        if 0 <= ci < n_classes:
+            out[:, ci] = proba[:, col_i]
+    out /= out.sum(axis=1, keepdims=True)
+    return out
+
+
+def combine_positional_and_aux(
+    p_kep: np.ndarray,
+    p_ek: np.ndarray,
+    p_min: np.ndarray = None,
+    p_max: np.ndarray = None,
+    p_sum10: np.ndarray = None,
+    p_diff10: np.ndarray = None,
+    p_dk: np.ndarray = None,
+    p_de: np.ndarray = None,
+    prev_kep: np.ndarray = None,
+    prev_ek: np.ndarray = None,
+    shrink_alpha: float = 0.25,
+) -> np.ndarray:
+    """
+    Gabungkan probabilitas Kepala & Ekor dengan kepala struktur ortogonal:
+    - (min_d, max_d): Dekomposisi BB-invariant untuk pasangan tak-terurut {a, b}
+    - (sum10, diff10): Invarian modular simetris (07 & 70 memiliki sum & diff sama)
+    - (delta_k, delta_e): Dinamika pergeseran relatif (+-1 / lompatan digit)
+    """
+    n = p_kep.shape[0]
+    pk = np.clip(p_kep, 1e-6, 1.0)
+    pe = np.clip(p_ek, 1e-6, 1.0)
+    prod = (pk[:, :, None] * pe[:, None, :]).reshape(n, 100)
+    prod /= prod.sum(axis=1, keepdims=True)
+
+    log_p = np.log(np.clip(prod, 1e-8, 1.0))
+
+    if p_min is not None and p_max is not None:
+        pmin = np.clip(p_min, 1e-6, 1.0)
+        pmax = np.clip(p_max, 1e-6, 1.0)
+        pair_2d = np.empty((n, 100), dtype=np.float64)
+        for a in range(10):
+            for b in range(10):
+                lo, hi = (a, b) if a <= b else (b, a)
+                pair_2d[:, a * 10 + b] = pmin[:, lo] * pmax[:, hi]
+        pair_2d /= pair_2d.sum(axis=1, keepdims=True)
+        log_p = 0.65 * log_p + 0.35 * np.log(np.clip(pair_2d, 1e-8, 1.0))
+
+    if p_sum10 is not None and p_diff10 is not None:
+        ps = np.clip(p_sum10, 1e-6, 1.0)
+        pd_arr = np.clip(p_diff10, 1e-6, 1.0)
+        sd_2d = np.empty((n, 100), dtype=np.float64)
+        for a in range(10):
+            for b in range(10):
+                sd_2d[:, a * 10 + b] = ps[:, (a + b) % 10] * pd_arr[:, abs(a - b)]
+        sd_2d /= sd_2d.sum(axis=1, keepdims=True)
+        log_p = 0.68 * log_p + 0.32 * np.log(np.clip(sd_2d, 1e-8, 1.0))
+
+    if p_dk is not None and p_de is not None and prev_kep is not None and prev_ek is not None:
+        pdk = np.clip(p_dk, 1e-6, 1.0)
+        pde = np.clip(p_de, 1e-6, 1.0)
+        pk_shift = np.empty((n, 10), dtype=np.float64)
+        pe_shift = np.empty((n, 10), dtype=np.float64)
+        for i in range(n):
+            pk0 = int(prev_kep[i])
+            pe0 = int(prev_ek[i])
+            for d in range(10):
+                pk_shift[i, (pk0 + d) % 10] = pdk[i, d]
+                pe_shift[i, (pe0 + d) % 10] = pde[i, d]
+        shift_2d = (pk_shift[:, :, None] * pe_shift[:, None, :]).reshape(n, 100)
+        shift_2d /= shift_2d.sum(axis=1, keepdims=True)
+        log_p = 0.62 * log_p + 0.38 * np.log(np.clip(shift_2d, 1e-8, 1.0))
+
+    log_p -= log_p.max(axis=1, keepdims=True)
+    probs = np.exp(log_p)
+    probs /= probs.sum(axis=1, keepdims=True)
+    if shrink_alpha > 0.0:
+        probs = (1.0 - shrink_alpha) * probs + shrink_alpha * 0.01
+    return probs
+
+
+# =============================================================================
+# 2. STRICTLY CAUSAL DEEP FEATURE ENGINEERING (126 FITUR, ZERO LEAKAGE)
+# =============================================================================
+def build_causal_features(data: dict):
+    """
+    Membangun matriks fitur kausal X berdimensi (T + 1, 126).
+    Baris t HANYA memakai data 0 .. t-1 untuk memprediksi keluaran t.
+    Baris T adalah fitur live untuk memprediksi keluaran berikutnya.
+    """
+    T = data["count"]
+    as_d = data["as"]
+    kop_d = data["kop"]
+    kep_d = data["kep"]
+    ek_d = data["ek"]
+    n2d = data["n2d"]
+    dow = data["dow"]
+
+    D = 126
+    X = np.zeros((T + 1, D), dtype=np.float32)
+
+    ewma_k_fast = np.full(10, 0.1, dtype=np.float64)
+    ewma_e_fast = np.full(10, 0.1, dtype=np.float64)
+    ewma_k_mid = np.full(10, 0.1, dtype=np.float64)
+    ewma_e_mid = np.full(10, 0.1, dtype=np.float64)
+    gap_k = np.full(10, 10.0, dtype=np.float64)
+    gap_e = np.full(10, 10.0, dtype=np.float64)
+
+    for t in range(T + 1):
+        col = 0
+        for lag in range(1, 7):
+            idx = t - lag
+            if idx >= 0:
+                k, e = int(kep_d[idx]), int(ek_d[idx])
+                X[t, col] = k
+                X[t, col + 1] = e
+                X[t, col + 2] = int(as_d[idx])
+                X[t, col + 3] = int(kop_d[idx])
+                X[t, col + 4] = (k + e) % 10
+                X[t, col + 5] = abs(k - e)
+            col += 6
+
+        for lag in range(1, 5):
+            idx = t - lag
+            if idx >= 1:
+                k, e = int(kep_d[idx]), int(ek_d[idx])
+                X[t, col] = (k - int(kep_d[idx - 1])) % 10
+                X[t, col + 1] = (e - int(ek_d[idx - 1])) % 10
+                X[t, col + 2] = (int(n2d[idx]) - int(n2d[idx - 1])) % 100
+                X[t, col + 3] = 1.0 if k == e else 0.0
+                X[t, col + 4] = 1.0 if k >= 5 else 0.0
+                X[t, col + 5] = 1.0 if e >= 5 else 0.0
+            col += 6
+
+        X[t, col : col + 10] = ewma_k_fast
+        col += 10
+        X[t, col : col + 10] = ewma_e_fast
+        col += 10
+        X[t, col : col + 10] = ewma_k_mid
+        col += 10
+        X[t, col : col + 10] = ewma_e_mid
+        col += 10
+        X[t, col : col + 10] = np.log1p(gap_k)
+        col += 10
+        X[t, col : col + 10] = np.log1p(gap_e)
+        col += 10
+
+        w_start = max(0, t - 20)
+        w_len = t - w_start
+        if w_len >= 4:
+            wk = kep_d[w_start:t]
+            we = ek_d[w_start:t]
+            wn = n2d[w_start:t]
+            ck = np.bincount(wk, minlength=10) / float(w_len)
+            ce = np.bincount(we, minlength=10) / float(w_len)
+            ent_k = -np.sum(ck * np.log(ck + 1e-9))
+            ent_e = -np.sum(ce * np.log(ce + 1e-9))
+            dk = np.abs(np.diff(wk))
+            de = np.abs(np.diff(we))
+            pm1 = np.mean((dk == 1) | (dk == 9) | (de == 1) | (de == 9))
+            bb_hits = 0
+            for j in range(1, w_len):
+                rev_j = int(we[j]) * 10 + int(wk[j])
+                if rev_j in wn[max(0, j - 5) : j]:
+                    bb_hits += 1
+            X[t, col] = ent_k
+            X[t, col + 1] = ent_e
+            X[t, col + 2] = bb_hits / float(max(1, w_len - 1))
+            X[t, col + 3] = pm1
+        col += 4
+
+        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
+        angle = 2.0 * math.pi * target_dow / 7.0
+        X[t, col] = math.sin(angle)
+        X[t, col + 1] = math.cos(angle)
+
+        if t < T:
+            kt, et = int(kep_d[t]), int(ek_d[t])
+            ewma_k_fast *= 0.90
+            ewma_k_fast[kt] += 0.10
+            ewma_e_fast *= 0.90
+            ewma_e_fast[et] += 0.10
+            ewma_k_mid *= 0.97
+            ewma_k_mid[kt] += 0.03
+            ewma_e_mid *= 0.97
+            ewma_e_mid[et] += 0.03
+            gap_k += 1.0
+            gap_k[kt] = 0.0
+            gap_e += 1.0
+            gap_e[et] = 0.0
+
+    prev_kep = np.roll(kep_d, 1)
+    prev_ek = np.roll(ek_d, 1)
+    prev_kep[0] = kep_d[0]
+    prev_ek[0] = ek_d[0]
+
+    y_dict = {
+        "kep": kep_d.copy(),
+        "ek": ek_d.copy(),
+        "min_d": np.minimum(kep_d, ek_d),
+        "max_d": np.maximum(kep_d, ek_d),
+        "sum10": (kep_d + ek_d) % 10,
+        "diff10": np.abs(kep_d - ek_d),
+        "delta_k": (kep_d - prev_kep) % 10,
+        "delta_e": (ek_d - prev_ek) % 10,
+        "n2d": n2d.copy(),
+    }
+    return X, y_dict
+
+
+# =============================================================================
+# 3. MODEL FAMILY 1: LIGHTGBM (POSISI + BB UNORDERED PAIR VIA MIN/MAX DIGIT)
+# =============================================================================
+def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
+    n_te = X_te.shape[0]
+    if lgb is None:
+        return _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", seed=seed)
+
+    def _fit10(y_vec, n_est=75):
+        uniq = np.unique(y_vec)
+        if len(uniq) < 2:
+            return np.full((n_te, 10), 0.1, dtype=np.float64)
+        cls_map = {int(c): i for i, c in enumerate(uniq)}
+        y_m = np.array([cls_map[int(v)] for v in y_vec], dtype=np.int32)
+        clf = lgb.LGBMClassifier(
+            objective="multiclass",
+            num_class=len(uniq),
+            n_estimators=n_est,
+            learning_rate=0.045,
+            num_leaves=12,
+            min_child_samples=max(12, len(y_vec) // 60),
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.7,
+            reg_alpha=1.0,
+            reg_lambda=5.0,
+            random_state=seed,
+            n_jobs=-1,
+            verbose=-1,
+        )
+        clf.fit(X_tr, y_m)
+        return expand_proba_to_classes(clf.predict_proba(X_te), uniq, 10)
+
+    pk = _fit10(y_tr["kep"])
+    pe = _fit10(y_tr["ek"])
+    pmin = _fit10(y_tr["min_d"], n_est=65)
+    pmax = _fit10(y_tr["max_d"], n_est=65)
+    return combine_positional_and_aux(pk, pe, p_min=pmin, p_max=pmax, shrink_alpha=0.25)
+
+
+# =============================================================================
+# 4. MODEL FAMILY 2: CATBOOST (OBLIVIOUS TREES + MODULAR SUM/DIFF INVARIANT)
+# =============================================================================
+def fit_predict_catboost(X_tr, y_tr, X_te, seed=42):
+    n_te = X_te.shape[0]
+    if CatBoostClassifier is None:
+        return _fit_predict_hgb(X_tr, y_tr, X_te, mode="sumdiff", seed=seed + 101)
+
+    def _fit10(y_vec, iters=95, depth=4):
+        uniq = np.unique(y_vec)
+        if len(uniq) < 2:
+            return np.full((n_te, 10), 0.1, dtype=np.float64)
+        clf = CatBoostClassifier(
+            loss_function="MultiClass",
+            iterations=iters,
+            learning_rate=0.055,
+            depth=depth,
+            l2_leaf_reg=6.0,
+            random_seed=seed,
+            thread_count=-1,
+            verbose=False,
+        )
+        clf.fit(X_tr, y_vec)
+        return expand_proba_to_classes(clf.predict_proba(X_te), clf.classes_, 10)
+
+    pk = _fit10(y_tr["kep"])
+    pe = _fit10(y_tr["ek"])
+    psum = _fit10(y_tr["sum10"], iters=80)
+    pdiff = _fit10(y_tr["diff10"], iters=80)
+    return combine_positional_and_aux(pk, pe, p_sum10=psum, p_diff10=pdiff, shrink_alpha=0.25)
+
+
+# =============================================================================
+# 5. MODEL FAMILY 3: XGBOOST (POSISI + STEP-SHIFT DELTA KEPALA/EKOR +-1)
+# =============================================================================
+def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
+    n_te = X_te.shape[0]
+    if xgb is None:
+        return _fit_predict_hgb(
+            X_tr, y_tr, X_te, mode="delta", prev_kep=prev_kep_te, prev_ek=prev_ek_te, seed=seed + 202
+        )
+
+    def _fit10(y_vec, n_est=75, max_depth=3):
+        uniq = np.unique(y_vec)
+        if len(uniq) < 2:
+            return np.full((n_te, 10), 0.1, dtype=np.float64)
+        cls_map = {int(c): i for i, c in enumerate(uniq)}
+        y_m = np.array([cls_map[int(v)] for v in y_vec], dtype=np.int32)
+        clf = xgb.XGBClassifier(
+            objective="multi:softprob",
+            num_class=len(uniq),
+            n_estimators=n_est,
+            learning_rate=0.05,
+            max_depth=max_depth,
+            min_child_weight=5.0,
+            subsample=0.8,
+            colsample_bytree=0.7,
+            reg_alpha=1.0,
+            reg_lambda=6.0,
+            tree_method="hist",
+            eval_metric="mlogloss",
+            random_state=seed,
+            n_jobs=-1,
+            verbosity=0,
+        )
+        clf.fit(X_tr, y_m)
+        return expand_proba_to_classes(clf.predict_proba(X_te), uniq, 10)
+
+    pk = _fit10(y_tr["kep"])
+    pe = _fit10(y_tr["ek"])
+    pdk = _fit10(y_tr["delta_k"], n_est=65)
+    pde = _fit10(y_tr["delta_e"], n_est=65)
+    return combine_positional_and_aux(
+        pk, pe, p_dk=pdk, p_de=pde, prev_kep=prev_kep_te, prev_ek=prev_ek_te, shrink_alpha=0.25
+    )
+
+
+def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=None, seed=42):
+    """Fallback ringan jika dijalankan di environment tanpa LGBM/XGB/CatBoost."""
+    n_te = X_te.shape[0]
+
+    def _fit10(y_vec, max_iter=12):
+        uniq = np.unique(y_vec)
+        if len(uniq) < 2:
+            return np.full((n_te, 10), 0.1, dtype=np.float64)
+        clf = HistGradientBoostingClassifier(
+            max_iter=max_iter,
+            learning_rate=0.10,
+            max_leaf_nodes=8,
+            max_bins=64,
+            l2_regularization=5.0,
+            random_state=seed,
+        )
+        clf.fit(X_tr, y_vec)
+        return expand_proba_to_classes(clf.predict_proba(X_te), clf.classes_, 10)
+
+    pk = _fit10(y_tr["kep"])
+    pe = _fit10(y_tr["ek"])
+    if mode == "minmax":
+        return combine_positional_and_aux(pk, pe, p_min=_fit10(y_tr["min_d"], 10), p_max=_fit10(y_tr["max_d"], 10))
+    if mode == "sumdiff":
+        return combine_positional_and_aux(pk, pe, p_sum10=_fit10(y_tr["sum10"], 10), p_diff10=_fit10(y_tr["diff10"], 10))
+    return combine_positional_and_aux(
+        pk, pe, p_dk=_fit10(y_tr["delta_k"], 10), p_de=_fit10(y_tr["delta_e"], 10), prev_kep=prev_kep, prev_ek=prev_ek
+    )
+
+
+# =============================================================================
+# 6. MODEL FAMILY 4: PYTORCH DEEP HYBRID (TCN + TRANSFORMER + BI-GRU)
+#    GEOMETRY-AWARE LOSS: EXACT (0.80) + BB (0.06) + 4x CIRCULAR +-1 (0.03)
+# =============================================================================
+def build_geometry_soft_targets_table():
+    mat = np.zeros((100, 100), dtype=np.float32)
+    for y in range(100):
+        a, b = divmod(y, 10)
+        mat[y, y] += 0.80
+        if a != b:
+            mat[y, b * 10 + a] += 0.06
+        else:
+            mat[y, y] += 0.04
+        mat[y, a * 10 + ((b + 1) % 10)] += 0.03
+        mat[y, a * 10 + ((b - 1) % 10)] += 0.03
+        mat[y, ((a + 1) % 10) * 10 + b] += 0.03
+        mat[y, ((a - 1) % 10) * 10 + b] += 0.03
+        mat[y] += 0.0002
+        mat[y] /= mat[y].sum()
+    return mat
+
+
+GEO_SOFT_TABLE = build_geometry_soft_targets_table()
+
+
+if torch is not None:
+    class HybridTCNTransformer(nn.Module):
+        def __init__(self, seq_len=20, d_model=32):
+            super().__init__()
+            self.emb_as = nn.Embedding(10, 4)
+            self.emb_kop = nn.Embedding(10, 4)
+            self.emb_kep = nn.Embedding(10, 6)
+            self.emb_ek = nn.Embedding(10, 6)
+            self.emb_2d = nn.Embedding(100, 8)
+            self.emb_dow = nn.Embedding(7, 4)
+
+            self.pos_emb = nn.Parameter(torch.randn(1, seq_len, d_model) * 0.02)
+            self.in_norm = nn.LayerNorm(d_model)
+
+            self.tcn1 = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1, dilation=1)
+            self.tcn2 = nn.Conv1d(d_model, d_model, kernel_size=3, padding=2, dilation=2)
+            self.tcn_drop = nn.Dropout(0.25)
+
+            enc_layer = nn.TransformerEncoderLayer(
+                d_model=d_model,
+                nhead=4,
+                dim_feedforward=64,
+                dropout=0.25,
+                batch_first=True,
+                activation="gelu",
+            )
+            self.transformer = nn.TransformerEncoder(enc_layer, num_layers=1)
+            self.gru = nn.GRU(d_model, d_model // 2, num_layers=1, batch_first=True, bidirectional=True)
+            self.out_norm = nn.LayerNorm(d_model * 2)
+            self.drop = nn.Dropout(0.30)
+
+            self.head_2d = nn.Linear(d_model * 2, 100)
+            self.head_kep = nn.Linear(d_model * 2, 10)
+            self.head_ek = nn.Linear(d_model * 2, 10)
+
+        def forward(self, x_seq):
+            e = torch.cat(
+                [
+                    self.emb_as(x_seq[:, :, 0]),
+                    self.emb_kop(x_seq[:, :, 1]),
+                    self.emb_kep(x_seq[:, :, 2]),
+                    self.emb_ek(x_seq[:, :, 3]),
+                    self.emb_2d(x_seq[:, :, 4]),
+                    self.emb_dow(x_seq[:, :, 5]),
+                ],
+                dim=-1,
+            )
+            h = self.in_norm(e + self.pos_emb[:, : e.size(1), :])
+            t_in = h.transpose(1, 2)
+            t1 = F.gelu(self.tcn1(t_in))
+            t2 = F.gelu(self.tcn2(self.tcn_drop(t1)))
+            h_tcn = (t_in + t2).transpose(1, 2)
+            h_tr = self.transformer(h_tcn)
+            h_gru, _ = self.gru(h_tr)
+            feat = torch.cat([h_gru[:, -1, :], h_tr.mean(dim=1)], dim=-1)
+            feat = self.drop(self.out_norm(feat))
+            return self.head_2d(feat), self.head_kep(feat), self.head_ek(feat)
+
+
+def build_sequence_dataset(data: dict, seq_len: int = 20):
+    T = data["count"]
+    raw = np.stack(
+        [data["as"], data["kop"], data["kep"], data["ek"], data["n2d"], data["dow"]],
+        axis=1,
+    ).astype(np.int64)
+    S = np.zeros((T + 1, seq_len, 6), dtype=np.int64)
+    for t in range(seq_len, T + 1):
+        S[t] = raw[t - seq_len : t]
+    return S
+
+
+def fit_predict_pytorch_warm(
+    S_all,
+    y_dict,
+    train_end: int,
+    pred_indices: np.ndarray,
+    model=None,
+    seq_len: int = 20,
+    epochs: int = 10,
+    seed: int = 42,
+):
+    n_te = len(pred_indices)
+    if torch is None or train_end < seq_len + 40:
+        return np.full((n_te, 100), 0.01, dtype=np.float64), model
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+
+    start_idx = max(seq_len, train_end - 800)
+    X_tr = torch.tensor(S_all[start_idx:train_end], dtype=torch.long)
+    y2d_tr = y_dict["n2d"][start_idx:train_end]
+    y_soft_2d = torch.tensor(GEO_SOFT_TABLE[y2d_tr], dtype=torch.float32)
+    yk_tr = torch.tensor(y_dict["kep"][start_idx:train_end], dtype=torch.long)
+    ye_tr = torch.tensor(y_dict["ek"][start_idx:train_end], dtype=torch.long)
+
+    is_fresh = model is None
+    if is_fresh:
+        model = HybridTCNTransformer(seq_len=seq_len, d_model=32)
+
+    lr = 3.0e-3 if is_fresh else 1.2e-3
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=2.5e-2)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
+    batch_size = 128
+
+    n_samples = X_tr.size(0)
+    model.train()
+    for _ in range(epochs):
+        perm = torch.randperm(n_samples)
+        for i in range(0, n_samples, batch_size):
+            b_idx = perm[i : i + batch_size]
+            optimizer.zero_grad()
+            l2d, lk, le = model(X_tr[b_idx])
+            loss_2d = -(y_soft_2d[b_idx] * F.log_softmax(l2d, dim=-1)).sum(dim=-1).mean()
+            loss_k = F.cross_entropy(lk, yk_tr[b_idx], label_smoothing=0.10)
+            loss_e = F.cross_entropy(le, ye_tr[b_idx], label_smoothing=0.10)
+            loss = 0.50 * loss_2d + 0.25 * loss_k + 0.25 * loss_e
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+        scheduler.step()
+
+    model.eval()
+    X_te = torch.tensor(S_all[pred_indices], dtype=torch.long)
+    with torch.no_grad():
+        l2d, lk, le = model(X_te)
+        p2d = F.softmax(l2d, dim=-1).numpy().astype(np.float64)
+        pk = F.softmax(lk, dim=-1).numpy().astype(np.float64)
+        pe = F.softmax(le, dim=-1).numpy().astype(np.float64)
+
+    prod = (pk[:, :, None] * pe[:, None, :]).reshape(n_te, 100)
+    prod /= prod.sum(axis=1, keepdims=True)
+    blended = 0.50 * p2d + 0.50 * prod
+    blended = 0.80 * blended + 0.20 * 0.01
+    blended /= blended.sum(axis=1, keepdims=True)
+    return blended, model
+
+
+# =============================================================================
+# 7. MODEL FAMILY 5: MATRIKS 7-1 (LOGIKA MAS CAHYO) + JOINT MARKOV + BAYES
+# =============================================================================
+def _scan_matrix_7to1_single(seq: np.ndarray, t: int) -> np.ndarray:
+    scores = np.full(10, 0.5, dtype=np.float64)
+    if t < 12:
+        return scores / scores.sum()
+
+    start_scan = max(0, t - 1500)
+    sub = seq[start_scan:t]
+    L_sub = len(sub)
+    for pat_len, base_w in ((7, 40.0), (6, 26.0), (5, 16.0), (4, 9.0), (3, 4.5), (2, 1.8)):
+        if L_sub <= pat_len + 1:
+            continue
+        pat = sub[-pat_len:]
+        n_win = L_sub - pat_len - 1
+        matches = np.ones(n_win, dtype=bool)
+        for j in range(pat_len):
+            matches &= (sub[j : j + n_win] == pat[j])
+        hit_idx = np.flatnonzero(matches)
+        if len(hit_idx) > 0:
+            next_vals = sub[hit_idx + pat_len]
+            age = (n_win - hit_idx) / float(max(1, n_win))
+            np.add.at(scores, next_vals, base_w * np.exp(-1.2 * age))
+
+    last_val = int(sub[-1])
+    rec = sub[max(0, L_sub - 60) :]
+    if len(rec) >= 3:
+        m_idx = np.flatnonzero(rec[:-1] == last_val)
+        if len(m_idx) > 0:
+            age_r = (len(rec) - 1 - m_idx) / float(len(rec))
+            np.add.at(scores, rec[m_idx + 1], 1.5 * np.exp(-1.5 * age_r))
+
+    return shrink_prob(scores, alpha=0.20)
+
+
+def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.ndarray:
+    kep = data["kep"]
+    ek = data["ek"]
+    n2d = data["n2d"]
+    dow = data["dow"]
+    T = data["count"]
+    out = np.zeros((len(pred_indices), 100), dtype=np.float64)
+
+    for row_i, t in enumerate(pred_indices):
+        pk = _scan_matrix_7to1_single(kep, t)
+        pe = _scan_matrix_7to1_single(ek, t)
+
+        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
+        dow_mask = (dow[:t] == target_dow)
+        if np.sum(dow_mask) >= 15:
+            dk_cnt = np.bincount(kep[:t][dow_mask], minlength=10).astype(np.float64) + 2.0
+            de_cnt = np.bincount(ek[:t][dow_mask], minlength=10).astype(np.float64) + 2.0
+            pk = 0.80 * pk + 0.20 * (dk_cnt / dk_cnt.sum())
+            pe = 0.80 * pe + 0.20 * (de_cnt / de_cnt.sum())
+
+        prod = np.outer(pk, pe).reshape(100)
+
+        p_delta_2d = np.full(100, 0.01, dtype=np.float64)
+        if t >= 30:
+            w0 = max(1, t - 250)
+            deltas = (n2d[w0:t] - n2d[w0 - 1 : t - 1]) % 100
+            last_n2d = int(n2d[t - 1])
+            d_cnt = np.bincount(deltas, minlength=100).astype(np.float64) + 2.5
+            d_prob = d_cnt / d_cnt.sum()
+            for delta_val in range(100):
+                p_delta_2d[(last_n2d + delta_val) % 100] = d_prob[delta_val]
+
+        p_pair_2d = np.full(100, 0.01, dtype=np.float64)
+        if t >= 20:
+            w0 = max(0, t - 120)
+            p_cnt = np.full(55, 1.5, dtype=np.float64)
+            for idx_j in range(w0, t):
+                p_cnt[unordered_pair_idx(int(kep[idx_j]), int(ek[idx_j]))] += math.exp(-0.015 * (t - 1 - idx_j))
+            p_cnt /= p_cnt.sum()
+            for idx_p, (a, b) in enumerate(IDX_TO_PAIR):
+                if a == b:
+                    p_pair_2d[a * 10 + b] = p_cnt[idx_p]
+                else:
+                    ab_w = prod[a * 10 + b]
+                    ba_w = prod[b * 10 + a]
+                    r_ab = 0.60 * (ab_w / (ab_w + ba_w + 1e-9)) + 0.40 * 0.5
+                    p_pair_2d[a * 10 + b] = p_cnt[idx_p] * r_ab
+                    p_pair_2d[b * 10 + a] = p_cnt[idx_p] * (1.0 - r_ab)
+            p_pair_2d /= p_pair_2d.sum()
+
+        log_comb = (
+            0.60 * np.log(np.clip(prod, 1e-8, 1.0))
+            + 0.22 * np.log(np.clip(p_pair_2d, 1e-8, 1.0))
+            + 0.18 * np.log(np.clip(p_delta_2d, 1e-8, 1.0))
+        )
+        log_comb -= log_comb.max()
+        p_final = np.exp(log_comb)
+        p_final /= p_final.sum()
+        out[row_i] = shrink_prob(p_final, alpha=0.18)
+
+    return out
+
+
+# =============================================================================
+# 8. WALK-FORWARD META-STACKER & PORTFOLIO 10-LINE DECODER (MMR)
+# =============================================================================
+def fit_stacker_weights(model_probs_list, y_true: np.ndarray):
+    M = len(model_probs_list)
+    N = len(y_true)
+    if N < 10:
+        return np.full(M, 1.0 / M, dtype=np.float64), 0.35
+
+    p_true_mat = np.stack(
+        [np.clip(mp[np.arange(N), y_true], 1e-7, 1.0) for mp in model_probs_list],
+        axis=0,
+    )
+
+    def objective(params):
+        w = params[:M]
+        gamma = params[M]
+        p_mix = np.dot(w, p_true_mat)
+        p_cal = (1.0 - gamma) * p_mix + gamma * 0.01
+        nll = -np.mean(np.log(np.clip(p_cal, 1e-9, 1.0)))
+        reg = 0.015 * np.sum((w - (1.0 / M)) ** 2)
+        return float(nll + reg)
+
+    x0 = np.concatenate([np.full(M, 1.0 / M), [0.35]])
+    bounds = [(0.0, 1.0)] * M + [(0.05, 0.85)]
+    constraints = [{"type": "eq", "fun": lambda p: np.sum(p[:M]) - 1.0}]
+
+    res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints)
+    if res.success and np.all(np.isfinite(res.x)):
+        w = np.clip(res.x[:M], 0.0, 1.0)
+        w = w / w.sum() if w.sum() > 0 else np.full(M, 1.0 / M)
+        gamma = float(np.clip(res.x[M], 0.05, 0.85))
+        return w, gamma
+    return np.full(M, 1.0 / M, dtype=np.float64), 0.35
+
+
+def blend_with_weights(model_probs_list, weights: np.ndarray, gamma: float) -> np.ndarray:
+    mix = np.zeros_like(model_probs_list[0], dtype=np.float64)
+    for w, mp in zip(weights, model_probs_list):
+        mix += w * mp
+    cal = (1.0 - gamma) * mix + gamma * 0.01
+    cal /= cal.sum(axis=-1, keepdims=True)
+    return cal
+
+
+def select_portfolio_10_lines(prob_100: np.ndarray):
+    p = safe_normalize(prob_100, eps=1e-7)
+    log_p = np.log(p)
+
+    pair_score = np.zeros(100, dtype=np.float64)
+    for y in range(100):
+        a, b = divmod(y, 10)
+        rev = b * 10 + a
+        pair_score[y] = p[y] + (p[rev] if a != b else 0.0)
+    log_pair = np.log(np.clip(pair_score, 1e-7, 1.0))
+
+    base_util = log_p + 0.10 * log_pair
+    selected = []
+    kep_counts = np.zeros(10, dtype=np.int32)
+    ek_counts = np.zeros(10, dtype=np.int32)
+
+    for _ in range(10):
+        best_y = -1
+        best_val = -1e18
+        for y in range(100):
+            if y in selected:
+                continue
+            a, b = divmod(y, 10)
+            pen = 0.055 * kep_counts[a] + 0.055 * ek_counts[b]
+            for sy in selected:
+                sa, sb = divmod(sy, 10)
+                dk = min((a - sa) % 10, (sa - a) % 10)
+                de = min((b - sb) % 10, (sb - b) % 10)
+                if (dk == 0 and de == 1) or (dk == 1 and de == 0):
+                    pen += 0.018
+            val = base_util[y] - pen
+            if val > best_val:
+                best_val = val
+                best_y = y
+        selected.append(best_y)
+        sa, sb = divmod(best_y, 10)
+        kep_counts[sa] += 1
+        ek_counts[sb] += 1
+
+    lines = [f"{y:02d}" for y in selected]
+    p_mat = p.reshape(10, 10)
+    digit_marg = p_mat.sum(axis=1) + p_mat.sum(axis=0)
+    bbfs5 = "".join(str(int(d)) for d in np.argsort(-digit_marg)[:5])
+    return lines, bbfs5
+
+
+def evaluate_predictions(probs_2d: np.ndarray, y_true: np.ndarray):
+    N = len(y_true)
+    if N == 0:
+        return {}
+
+    exact_hits = 0
+    bb_or_exact = 0
+    pm1_or_exact = 0
+    nll_sum = 0.0
+
+    for i in range(N):
+        yt = int(y_true[i])
+        ta, tb = divmod(yt, 10)
+        rev_yt = tb * 10 + ta
+
+        p_row = safe_normalize(probs_2d[i], eps=1e-7)
+        nll_sum += -math.log(max(float(p_row[yt]), 1e-9))
+
+        lines_str, _ = select_portfolio_10_lines(p_row)
+        top10 = [int(s) for s in lines_str]
+
+        if yt in top10:
+            exact_hits += 1
+            bb_or_exact += 1
+            pm1_or_exact += 1
+        else:
+            if rev_yt in top10:
+                bb_or_exact += 1
+            for cand in top10:
+                ca, cb = divmod(cand, 10)
+                dk = min((ta - ca) % 10, (ca - ta) % 10)
+                de = min((tb - cb) % 10, (cb - tb) % 10)
+                if (dk == 0 and de == 1) or (dk == 1 and de == 0):
+                    pm1_or_exact += 1
+                    break
+
+    return {
+        "n_eval": N,
+        "exact_hits": exact_hits,
+        "top10_hit_rate": round(100.0 * exact_hits / N, 2),
+        "bb_plus_exact_rate": round(100.0 * bb_or_exact / N, 2),
+        "pm1_plus_exact_rate": round(100.0 * pm1_or_exact / N, 2),
+        "oos_log_loss": round(nll_sum / N, 4),
+    }
+
+
+def detect_regime_stats(data: dict) -> dict:
+    T = data["count"]
+    w = min(30, T - 1)
+    if w < 10:
+        return {"regime": "normal", "bb_rate_30": 0.0, "pm1_rate_30": 0.0, "entropy_norm": 1.0}
+    wk = data["kep"][T - w : T]
+    we = data["ek"][T - w : T]
+    wn = data["n2d"][T - w : T]
+
+    ck = np.bincount(wk, minlength=10) / float(w)
+    ce = np.bincount(we, minlength=10) / float(w)
+    ent = 0.5 * (-np.sum(ck * np.log(ck + 1e-9)) - np.sum(ce * np.log(ce + 1e-9))) / math.log(10.0)
+
+    dk = np.abs(np.diff(wk))
+    de = np.abs(np.diff(we))
+    pm1 = float(np.mean((dk == 1) | (dk == 9) | (de == 1) | (de == 9)))
+
+    bb_hits = 0
+    for j in range(1, w):
+        rev_j = int(we[j]) * 10 + int(wk[j])
+        if rev_j in wn[max(0, j - 5) : j]:
+            bb_hits += 1
+    bb_rate = bb_hits / float(w - 1)
+
+    regime = "terklaster" if ent < 0.88 else ("geser_tinggi" if pm1 > 0.42 else "seimbang")
+    return {
+        "regime": regime,
+        "bb_rate_30": round(bb_rate * 100.0, 1),
+        "pm1_rate_30": round(pm1 * 100.0, 1),
+        "entropy_norm": round(float(ent), 3),
+    }
+
+
+# =============================================================================
+# 9. FULL PER-MARKET WALK-FORWARD PIPELINE + PRODUCTION INFERENCE
+# =============================================================================
+MODEL_NAMES = ["lgbm", "catboost", "xgboost", "pytorch_tcn_transformer", "matriks_7to1"]
+
+
+def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120, n_folds: int = 3):
+    t0 = time.time()
+    full_data = parse_market_draws(raw_list)
+    if full_data is None or full_data["count"] < 120:
+        return None
+
+    data = parse_market_draws(raw_list[-1500:]) if full_data["count"] > 1500 else full_data
+    T = data["count"]
+    seq_len = 20
+    X_all, y_dict = build_causal_features(data)
+    S_all = build_sequence_dataset(data, seq_len=seq_len)
+
+    n_eval = min(eval_window, max(40, T // 5))
+    eval_start = T - n_eval
+    fold_edges = np.linspace(eval_start, T, n_folds + 1, dtype=int)
+
+    oos_probs = [np.zeros((n_eval, 100), dtype=np.float64) for _ in MODEL_NAMES]
+    y_eval_true = y_dict["n2d"][eval_start:T]
+    pt_model = None
+
+    for f in range(n_folds):
+        f_start = int(fold_edges[f])
+        f_end = int(fold_edges[f + 1])
+        if f_end <= f_start:
+            continue
+
+        tr_start = max(seq_len, f_start - 1000)
+        X_tr = X_all[tr_start:f_start]
+        y_tr = {k: v[tr_start:f_start] for k, v in y_dict.items()}
+        X_te = X_all[f_start:f_end]
+        pred_idx = np.arange(f_start, f_end)
+        prev_kep_te = data["kep"][pred_idx - 1]
+        prev_ek_te = data["ek"][pred_idx - 1]
+
+        rel_s = f_start - eval_start
+        rel_e = f_end - eval_start
+
+        oos_probs[0][rel_s:rel_e] = fit_predict_lgbm(X_tr, y_tr, X_te, seed=42 + f)
+        oos_probs[1][rel_s:rel_e] = fit_predict_catboost(X_tr, y_tr, X_te, seed=142 + f)
+        oos_probs[2][rel_s:rel_e] = fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=242 + f)
+        pt_ep = 10 if f == 0 else 4
+        oos_probs[3][rel_s:rel_e], pt_model = fit_predict_pytorch_warm(
+            S_all, y_dict, f_start, pred_idx, model=pt_model, seq_len=seq_len, epochs=pt_ep, seed=342 + f
+        )
+        oos_probs[4][rel_s:rel_e] = predict_matriks_markov_bayes(data, pred_idx)
+
+    # Strictly Out-of-Sample Nested Meta-Stacker evaluation
+    nested_stack_probs = np.zeros((n_eval, 100), dtype=np.float64)
+    for f in range(n_folds):
+        rel_s = int(fold_edges[f]) - eval_start
+        rel_e = int(fold_edges[f + 1]) - eval_start
+        if rel_e <= rel_s:
+            continue
+        if f == 0:
+            w_f = np.full(len(MODEL_NAMES), 1.0 / len(MODEL_NAMES))
+            g_f = 0.35
+        else:
+            prev_list = [mp[:rel_s] for mp in oos_probs]
+            w_f, g_f = fit_stacker_weights(prev_list, y_eval_true[:rel_s])
+        fold_list = [mp[rel_s:rel_e] for mp in oos_probs]
+        nested_stack_probs[rel_s:rel_e] = blend_with_weights(fold_list, w_f, g_f)
+
+    per_model_metrics = {
+        m_name: evaluate_predictions(mp, y_eval_true)
+        for m_name, mp in zip(MODEL_NAMES, oos_probs)
+    }
+    ensemble_metrics = evaluate_predictions(nested_stack_probs, y_eval_true)
+
+    # Final stacker weights + final retrain on 100% draws for upcoming draw T
+    final_w, final_gamma = fit_stacker_weights(oos_probs, y_eval_true)
+
+    tr_start_full = max(seq_len, T - 1100)
+    X_tr_full = X_all[tr_start_full:T]
+    y_tr_full = {k: v[tr_start_full:T] for k, v in y_dict.items()}
+    X_next = X_all[T : T + 1]
+    next_idx = np.array([T], dtype=np.int64)
+    prev_k_next = np.array([data["kep"][T - 1]], dtype=np.int64)
+    prev_e_next = np.array([data["ek"][T - 1]], dtype=np.int64)
+
+    pt_next_p, _ = fit_predict_pytorch_warm(
+        S_all, y_dict, T, next_idx, model=pt_model, seq_len=seq_len, epochs=4, seed=903
+    )
+
+    next_probs = [
+        fit_predict_lgbm(X_tr_full, y_tr_full, X_next, seed=900),
+        fit_predict_catboost(X_tr_full, y_tr_full, X_next, seed=901),
+        fit_predict_xgboost(X_tr_full, y_tr_full, X_next, prev_k_next, prev_e_next, seed=902),
+        pt_next_p,
+        predict_matriks_markov_bayes(data, next_idx),
+    ]
+
+    final_next_prob = blend_with_weights(next_probs, final_w, final_gamma)[0]
+    top10_lines, bbfs5 = select_portfolio_10_lines(final_next_prob)
+
+    top10_scores = {
+        line: round(float(final_next_prob[int(line)]) * 100.0, 2)
+        for line in top10_lines
+    }
+
+    p_mat = final_next_prob.reshape(10, 10)
+    kep_top4 = [int(d) for d in np.argsort(-p_mat.sum(axis=1))[:4]]
+    ek_top4 = [int(d) for d in np.argsort(-p_mat.sum(axis=0))[:4]]
+
+    elapsed = round(time.time() - t0, 1)
+    return {
+        "market_id": m_id,
+        "based_on_count": full_data["count"],
+        "based_on_latest": full_data["nums"][-1],
+        "based_on_label": full_data["labels"][-1],
+        "top10_2d": top10_lines,
+        "top10_prob_pct": top10_scores,
+        "bbfs5": bbfs5,
+        "kepala_top4": kep_top4,
+        "ekor_top4": ek_top4,
+        "weights_pct": {
+            name: round(float(w) * 100.0, 1)
+            for name, w in zip(MODEL_NAMES, final_w)
+        },
+        "shrinkage_gamma": round(final_gamma, 3),
+        "regime": detect_regime_stats(data),
+        "backtest_ensemble": ensemble_metrics,
+        "backtest_models": per_model_metrics,
+        "train_seconds": elapsed,
+        "trained_at_wib": datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB"),
+    }
+
+
+# =============================================================================
+# 10. MAIN ENTRYPOINT (EVENT-DRIVEN INCREMENTAL TRAINING)
+# =============================================================================
+def main():
+    parser = argparse.ArgumentParser(description="Cahyo-Data Heavy AI 2D Engine")
+    parser.add_argument("--data", default="data.json", help="Path ke data.json")
+    parser.add_argument("--out", default="predictions.json", help="Path output predictions.json")
+    parser.add_argument("--force", action="store_true", help="Paksa latih ulang semua 11 pasaran")
+    parser.add_argument("--eval-window", type=int, default=120, help="Jumlah periode Walk-Forward Backtest")
+    parser.add_argument("--folds", type=int, default=3, help="Jumlah fold Walk-Forward")
+    parser.add_argument("--markets", default="", help="Filter pasaran tertentu, pisahkan koma (opsional)")
+    args = parser.parse_args()
+
+    print(f"=== CAHYO-AI ENGINE {AI_ENGINE_VERSION} ===")
+    print(
+        f"Backends aktif -> PyTorch: {'OK' if torch else 'OFF'} | "
+        f"LightGBM: {'OK' if lgb else 'HGB-fallback'} | "
+        f"CatBoost: {'OK' if CatBoostClassifier else 'HGB-fallback'} | "
+        f"XGBoost: {'OK' if xgb else 'HGB-fallback'}"
+    )
+
+    if not os.path.exists(args.data):
+        print(f"[ERROR] File {args.data} tidak ditemukan.")
+        sys.exit(1)
+
+    with open(args.data, "r", encoding="utf-8") as f:
+        data_payload = json.load(f)
+
+    markets_raw = data_payload.get("markets", {})
+    existing_preds = {}
+    if os.path.exists(args.out) and not args.force:
+        try:
+            with open(args.out, "r", encoding="utf-8") as f:
+                old_p = json.load(f)
+            if old_p.get("engine_version") == AI_ENGINE_VERSION:
+                existing_preds = old_p.get("markets", {})
+        except Exception:
+            existing_preds = {}
+
+    filter_ids = {s.strip() for s in args.markets.split(",") if s.strip()} if args.markets else None
+
+    out_markets = dict(existing_preds)
+    retrained_count = 0
+    total_t0 = time.time()
+
+    print("-" * 106)
+    print(
+        f"{'PASARAN':<12} | {'STATUS':<8} | {'EXACT10':>7} | {'BB+EX':>6} | {'+-1+EX':>6} | "
+        f"{'LOGLOSS':>7} | {'TOP 10 LINE 2D':<31} | {'WAKTU':>5}"
+    )
+    print("-" * 106)
+
+    for m_id, raw_list in markets_raw.items():
+        if filter_ids and m_id not in filter_ids:
+            continue
+        if not raw_list:
+            continue
+
+        latest_num = raw_list[-1].split("|", 1)[0].strip()
+        prev_entry = existing_preds.get(m_id)
+        unchanged = (
+            not args.force
+            and prev_entry is not None
+            and prev_entry.get("based_on_count") == len(raw_list)
+            and prev_entry.get("based_on_latest") == latest_num
+        )
+
+        if unchanged:
+            bm = prev_entry.get("backtest_ensemble", {})
+            lines_s = " ".join(prev_entry.get("top10_2d", []))
+            print(
+                f"{m_id:<12} | {'CACHE':<8} | {bm.get('top10_hit_rate', 0):>6.2f}% | "
+                f"{bm.get('bb_plus_exact_rate', 0):>5.1f}% | {bm.get('pm1_plus_exact_rate', 0):>5.1f}% | "
+                f"{bm.get('oos_log_loss', 4.605):>7.4f} | {lines_s:<31} | {'0.0s':>5}"
+            )
+            continue
+
+        res = train_and_evaluate_market(
+            m_id,
+            raw_list,
+            eval_window=args.eval_window,
+            n_folds=args.folds,
+        )
+        if res is None:
+            print(f"{m_id:<12} | {'SKIP':<8} | Data terlalu sedikit (<120 periode)")
+            continue
+
+        out_markets[m_id] = res
+        retrained_count += 1
+        bm = res["backtest_ensemble"]
+        lines_s = " ".join(res["top10_2d"])
+        print(
+            f"{m_id:<12} | {'TRAINED':<8} | {bm['top10_hit_rate']:>6.2f}% | "
+            f"{bm['bb_plus_exact_rate']:>5.1f}% | {bm['pm1_plus_exact_rate']:>5.1f}% | "
+            f"{bm['oos_log_loss']:>7.4f} | {lines_s:<31} | {res['train_seconds']:>4.1f}s"
+        )
+
+    print("-" * 106)
+
+    all_exact, all_bb, all_pm1, all_ll = [], [], [], []
+    for m_id, entry in out_markets.items():
+        bm = entry.get("backtest_ensemble", {})
+        if bm.get("n_eval", 0) > 0:
+            all_exact.append(bm["top10_hit_rate"])
+            all_bb.append(bm["bb_plus_exact_rate"])
+            all_pm1.append(bm["pm1_plus_exact_rate"])
+            all_ll.append(bm["oos_log_loss"])
+
+    summary = {
+        "markets_total": len(out_markets),
+        "markets_retrained": retrained_count,
+        "avg_top10_hit_rate": round(float(np.mean(all_exact)), 2) if all_exact else 0.0,
+        "avg_bb_plus_exact_rate": round(float(np.mean(all_bb)), 2) if all_bb else 0.0,
+        "avg_pm1_plus_exact_rate": round(float(np.mean(all_pm1)), 2) if all_pm1 else 0.0,
+        "avg_oos_log_loss": round(float(np.mean(all_ll)), 4) if all_ll else 4.6052,
+        "baseline_random_hit_rate": 10.0,
+        "baseline_random_log_loss": 4.6052,
+        "total_runtime_seconds": round(time.time() - total_t0, 1),
+    }
+
+    print(
+        f"RINGKASAN OOS ({summary['markets_total']} pasaran | dilatih ulang: {retrained_count} | "
+        f"waktu: {summary['total_runtime_seconds']}s):"
+    )
+    print(f"  Rata-rata Exact Top-10 : {summary['avg_top10_hit_rate']:.2f}% (Baseline acak: 10.00%)")
+    print(
+        f"  Rata-rata Exact + BB   : {summary['avg_bb_plus_exact_rate']:.2f}% | "
+        f"Exact + Selisih +-1: {summary['avg_pm1_plus_exact_rate']:.2f}%"
+    )
+    print(f"  Rata-rata OOS Log-Loss : {summary['avg_oos_log_loss']:.4f} (Baseline acak: 4.6052)")
+
+    if retrained_count == 0 and os.path.exists(args.out):
+        print("Semua pasaran sudah up-to-date di predictions.json. Melewati penulisan file.")
+        return
+
+    now_wib = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
+    payload = {
+        "version": 1,
+        "engine_version": AI_ENGINE_VERSION,
+        "updated_at_wib": now_wib,
+        "updated_ts": int(time.time()),
+        "summary": summary,
+        "markets": out_markets,
+    }
+
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{args.out} berhasil disimpan ({os.path.getsize(args.out) // 1024} KB) pada {now_wib}")
+
+
+if __name__ == "__main__":
+    main()

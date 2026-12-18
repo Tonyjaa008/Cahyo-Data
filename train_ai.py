@@ -2,6 +2,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 import warnings
@@ -12,7 +13,7 @@ from scipy.optimize import minimize
 
 warnings.filterwarnings("ignore")
 
-AI_ENGINE_VERSION = "v1.0 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1)"
+AI_ENGINE_VERSION = "v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)"
 WIB = timezone(timedelta(hours=7))
 
 # Heavy ML backends (terpasang penuh di GitHub Actions workflow)
@@ -35,7 +36,6 @@ try:
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
-    # 2 thread optimal untuk tensor sequence batch kecil di CPU (hindari overhead sinkronisasi OpenMP)
     torch.set_num_threads(2)
 except Exception:
     torch = None
@@ -43,6 +43,20 @@ except Exception:
     F = None
 
 from sklearn.ensemble import HistGradientBoostingClassifier
+
+MARKET_LABELS = {
+    "sdy_pools": "Sidney Pools",
+    "sdy_lotto": "Sidney Lotto",
+    "hk_lotto": "Hongkong Lotto",
+    "hk_pools": "Hongkong Pools",
+    "sgp": "Singapore",
+    "ttm": "Toto Macau",
+    "cmd": "Cambodia",
+    "twn": "Taiwan",
+    "chn": "China",
+    "jpn": "Japan",
+    "bls": "Bullseye",
+}
 
 # =============================================================================
 # 1. MAPPING & UTILITY HELPERS
@@ -78,9 +92,36 @@ def parse_dow(label: str) -> int:
     return 0
 
 
-def parse_market_draws(raw_list):
+def parse_slot(label: str, idx: int, is_macau: bool) -> int:
+    """
+    Untuk Toto Macau (ttm), ekstrak nomor putaran 0..4 (Putaran 1..5).
+    Untuk pasaran harian lain, kembalikan 0.
+    """
+    if not is_macau:
+        return 0
+    low = label.lower()
+    m = re.search(r"putaran\s*(\d+)", low)
+    if m:
+        v = int(m.group(1))
+        if 1 <= v <= 6:
+            return (v - 1) % 5
+    if "13:00" in low or "p1" in low:
+        return 0
+    if "16:00" in low or "p2" in low:
+        return 1
+    if "19:00" in low or "p3" in low:
+        return 2
+    if "22:00" in low or "p4" in low:
+        return 3
+    if "00:01" in low or "23:00" in low or "p5" in low:
+        return 4
+    return idx % 5
+
+
+def parse_market_draws(raw_list, m_id: str = ""):
+    is_macau = (m_id == "ttm")
     rows = []
-    for item in raw_list:
+    for idx, item in enumerate(raw_list):
         if "|" in item:
             num, lbl = item.split("|", 1)
         else:
@@ -88,18 +129,23 @@ def parse_market_draws(raw_list):
         num = num.strip()
         if len(num) == 4 and num.isdigit():
             d0, d1, d2, d3 = int(num[0]), int(num[1]), int(num[2]), int(num[3])
-            rows.append((d0, d1, d2, d3, d2 * 10 + d3, parse_dow(lbl), num, lbl))
+            dow = parse_dow(lbl)
+            slot = parse_slot(lbl, idx, is_macau)
+            rows.append((d0, d1, d2, d3, d2 * 10 + d3, dow, slot, num, lbl))
     if not rows:
         return None
     return {
+        "m_id": m_id,
+        "is_macau": is_macau,
         "as": np.array([r[0] for r in rows], dtype=np.int64),
         "kop": np.array([r[1] for r in rows], dtype=np.int64),
         "kep": np.array([r[2] for r in rows], dtype=np.int64),
         "ek": np.array([r[3] for r in rows], dtype=np.int64),
         "n2d": np.array([r[4] for r in rows], dtype=np.int64),
         "dow": np.array([r[5] for r in rows], dtype=np.int64),
-        "nums": [r[6] for r in rows],
-        "labels": [r[7] for r in rows],
+        "slot": np.array([r[6] for r in rows], dtype=np.int64),
+        "nums": [r[7] for r in rows],
+        "labels": [r[8] for r in rows],
         "count": len(rows),
     }
 
@@ -117,6 +163,16 @@ def shrink_prob(p: np.ndarray, alpha: float = 0.15) -> np.ndarray:
     p = safe_normalize(p)
     u = 1.0 / len(p)
     return (1.0 - alpha) * p + alpha * u
+
+
+def apply_temperature(probs: np.ndarray, temp: float) -> np.ndarray:
+    """Temperature scaling p^(1/T) / Z untuk mencegah overconfidence."""
+    t = max(0.5, min(6.0, float(temp)))
+    log_p = np.log(np.clip(probs, 1e-8, 1.0)) / t
+    log_p -= log_p.max(axis=-1, keepdims=True)
+    out = np.exp(log_p)
+    out /= out.sum(axis=-1, keepdims=True)
+    return out
 
 
 def expand_proba_to_classes(proba: np.ndarray, classes: np.ndarray, n_classes: int) -> np.ndarray:
@@ -140,14 +196,8 @@ def combine_positional_and_aux(
     p_de: np.ndarray = None,
     prev_kep: np.ndarray = None,
     prev_ek: np.ndarray = None,
-    shrink_alpha: float = 0.25,
+    shrink_alpha: float = 0.28,
 ) -> np.ndarray:
-    """
-    Gabungkan probabilitas Kepala & Ekor dengan kepala struktur ortogonal:
-    - (min_d, max_d): Dekomposisi BB-invariant untuk pasangan tak-terurut {a, b}
-    - (sum10, diff10): Invarian modular simetris (07 & 70 memiliki sum & diff sama)
-    - (delta_k, delta_e): Dinamika pergeseran relatif (+-1 / lompatan digit)
-    """
     n = p_kep.shape[0]
     pk = np.clip(p_kep, 1e-6, 1.0)
     pe = np.clip(p_ek, 1e-6, 1.0)
@@ -201,23 +251,20 @@ def combine_positional_and_aux(
 
 
 # =============================================================================
-# 2. STRICTLY CAUSAL DEEP FEATURE ENGINEERING (126 FITUR, ZERO LEAKAGE)
+# 2. STRICTLY CAUSAL FEATURE ENGINEERING (134 FITUR, TERMASUK SLOT P1-P5 MACAU)
 # =============================================================================
 def build_causal_features(data: dict):
-    """
-    Membangun matriks fitur kausal X berdimensi (T + 1, 126).
-    Baris t HANYA memakai data 0 .. t-1 untuk memprediksi keluaran t.
-    Baris T adalah fitur live untuk memprediksi keluaran berikutnya.
-    """
     T = data["count"]
+    is_macau = data["is_macau"]
     as_d = data["as"]
     kop_d = data["kop"]
     kep_d = data["kep"]
     ek_d = data["ek"]
     n2d = data["n2d"]
     dow = data["dow"]
+    slot = data["slot"]
 
-    D = 126
+    D = 134
     X = np.zeros((T + 1, D), dtype=np.float32)
 
     ewma_k_fast = np.full(10, 0.1, dtype=np.float64)
@@ -290,10 +337,30 @@ def build_causal_features(data: dict):
             X[t, col + 3] = pm1
         col += 4
 
-        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
+        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + (0 if is_macau else 1)) % 7 if T > 0 else 0)
         angle = 2.0 * math.pi * target_dow / 7.0
         X[t, col] = math.sin(angle)
         X[t, col + 1] = math.cos(angle)
+        col += 2
+
+        # Siklus Putaran P1-P5 (Macau) & lag periodik (5/10 untuk Macau, 7/14 untuk harian)
+        target_slot = int(slot[t]) if t < T else (((int(slot[T - 1]) + 1) % 5) if (is_macau and T > 0) else 0)
+        s_angle = 2.0 * math.pi * target_slot / 5.0
+        X[t, col] = math.sin(s_angle) if is_macau else 0.0
+        X[t, col + 1] = math.cos(s_angle) if is_macau else 0.0
+
+        step1 = 5 if is_macau else 7
+        step2 = 10 if is_macau else 14
+        if t - step1 >= 0:
+            k1, e1 = int(kep_d[t - step1]), int(ek_d[t - step1])
+            X[t, col + 2] = k1
+            X[t, col + 3] = e1
+            X[t, col + 4] = (k1 + e1) % 10
+        if t - step2 >= 0:
+            k2, e2 = int(kep_d[t - step2]), int(ek_d[t - step2])
+            X[t, col + 5] = k2
+            X[t, col + 6] = e2
+            X[t, col + 7] = (k2 + e2) % 10
 
         if t < T:
             kt, et = int(kep_d[t]), int(ek_d[t])
@@ -330,14 +397,15 @@ def build_causal_features(data: dict):
 
 
 # =============================================================================
-# 3. MODEL FAMILY 1: LIGHTGBM (POSISI + BB UNORDERED PAIR VIA MIN/MAX DIGIT)
+# 3. MODEL FAMILY 1: LIGHTGBM (ADAPTIVE REGULARIZATION + MIN/MAX BB PAIR)
 # =============================================================================
 def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
     n_te = X_te.shape[0]
+    is_small = len(X_tr) < 850
     if lgb is None:
         return _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", seed=seed)
 
-    def _fit10(y_vec, n_est=75):
+    def _fit10(y_vec, n_est=70):
         uniq = np.unique(y_vec)
         if len(uniq) < 2:
             return np.full((n_te, 10), 0.1, dtype=np.float64)
@@ -346,15 +414,15 @@ def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
         clf = lgb.LGBMClassifier(
             objective="multiclass",
             num_class=len(uniq),
-            n_estimators=n_est,
-            learning_rate=0.045,
-            num_leaves=12,
-            min_child_samples=max(12, len(y_vec) // 60),
-            subsample=0.8,
+            n_estimators=(50 if is_small else n_est),
+            learning_rate=0.035 if is_small else 0.04,
+            num_leaves=(7 if is_small else 10),
+            min_child_samples=max(18, len(y_vec) // 45),
+            subsample=0.75,
             subsample_freq=1,
-            colsample_bytree=0.7,
-            reg_alpha=1.0,
-            reg_lambda=5.0,
+            colsample_bytree=0.65,
+            reg_alpha=2.0 if is_small else 1.2,
+            reg_lambda=10.0 if is_small else 6.0,
             random_state=seed,
             n_jobs=-1,
             verbose=-1,
@@ -364,29 +432,30 @@ def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
 
     pk = _fit10(y_tr["kep"])
     pe = _fit10(y_tr["ek"])
-    pmin = _fit10(y_tr["min_d"], n_est=65)
-    pmax = _fit10(y_tr["max_d"], n_est=65)
-    return combine_positional_and_aux(pk, pe, p_min=pmin, p_max=pmax, shrink_alpha=0.25)
+    pmin = _fit10(y_tr["min_d"], n_est=60)
+    pmax = _fit10(y_tr["max_d"], n_est=60)
+    return combine_positional_and_aux(pk, pe, p_min=pmin, p_max=pmax, shrink_alpha=(0.35 if is_small else 0.28))
 
 
 # =============================================================================
-# 4. MODEL FAMILY 2: CATBOOST (OBLIVIOUS TREES + MODULAR SUM/DIFF INVARIANT)
+# 4. MODEL FAMILY 2: CATBOOST (OBLIVIOUS TREES + SUM/DIFF INVARIANT)
 # =============================================================================
 def fit_predict_catboost(X_tr, y_tr, X_te, seed=42):
     n_te = X_te.shape[0]
+    is_small = len(X_tr) < 850
     if CatBoostClassifier is None:
         return _fit_predict_hgb(X_tr, y_tr, X_te, mode="sumdiff", seed=seed + 101)
 
-    def _fit10(y_vec, iters=95, depth=4):
+    def _fit10(y_vec, iters=90):
         uniq = np.unique(y_vec)
         if len(uniq) < 2:
             return np.full((n_te, 10), 0.1, dtype=np.float64)
         clf = CatBoostClassifier(
             loss_function="MultiClass",
-            iterations=iters,
-            learning_rate=0.055,
-            depth=depth,
-            l2_leaf_reg=6.0,
+            iterations=(65 if is_small else iters),
+            learning_rate=0.045,
+            depth=(3 if is_small else 4),
+            l2_leaf_reg=(12.0 if is_small else 8.0),
             random_seed=seed,
             thread_count=-1,
             verbose=False,
@@ -396,22 +465,23 @@ def fit_predict_catboost(X_tr, y_tr, X_te, seed=42):
 
     pk = _fit10(y_tr["kep"])
     pe = _fit10(y_tr["ek"])
-    psum = _fit10(y_tr["sum10"], iters=80)
-    pdiff = _fit10(y_tr["diff10"], iters=80)
-    return combine_positional_and_aux(pk, pe, p_sum10=psum, p_diff10=pdiff, shrink_alpha=0.25)
+    psum = _fit10(y_tr["sum10"], iters=75)
+    pdiff = _fit10(y_tr["diff10"], iters=75)
+    return combine_positional_and_aux(pk, pe, p_sum10=psum, p_diff10=pdiff, shrink_alpha=(0.35 if is_small else 0.28))
 
 
 # =============================================================================
-# 5. MODEL FAMILY 3: XGBOOST (POSISI + STEP-SHIFT DELTA KEPALA/EKOR +-1)
+# 5. MODEL FAMILY 3: XGBOOST (REGULARIZED + DELTA KEPALA/EKOR +-1)
 # =============================================================================
 def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
     n_te = X_te.shape[0]
+    is_small = len(X_tr) < 850
     if xgb is None:
         return _fit_predict_hgb(
             X_tr, y_tr, X_te, mode="delta", prev_kep=prev_kep_te, prev_ek=prev_ek_te, seed=seed + 202
         )
 
-    def _fit10(y_vec, n_est=75, max_depth=3):
+    def _fit10(y_vec, n_est=70):
         uniq = np.unique(y_vec)
         if len(uniq) < 2:
             return np.full((n_te, 10), 0.1, dtype=np.float64)
@@ -420,14 +490,14 @@ def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
         clf = xgb.XGBClassifier(
             objective="multi:softprob",
             num_class=len(uniq),
-            n_estimators=n_est,
-            learning_rate=0.05,
-            max_depth=max_depth,
-            min_child_weight=5.0,
-            subsample=0.8,
-            colsample_bytree=0.7,
-            reg_alpha=1.0,
-            reg_lambda=6.0,
+            n_estimators=(50 if is_small else n_est),
+            learning_rate=0.04,
+            max_depth=(2 if is_small else 3),
+            min_child_weight=(8.0 if is_small else 6.0),
+            subsample=0.75,
+            colsample_bytree=0.65,
+            reg_alpha=2.0 if is_small else 1.2,
+            reg_lambda=10.0 if is_small else 7.0,
             tree_method="hist",
             eval_metric="mlogloss",
             random_state=seed,
@@ -439,15 +509,15 @@ def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
 
     pk = _fit10(y_tr["kep"])
     pe = _fit10(y_tr["ek"])
-    pdk = _fit10(y_tr["delta_k"], n_est=65)
-    pde = _fit10(y_tr["delta_e"], n_est=65)
+    pdk = _fit10(y_tr["delta_k"], n_est=60)
+    pde = _fit10(y_tr["delta_e"], n_est=60)
     return combine_positional_and_aux(
-        pk, pe, p_dk=pdk, p_de=pde, prev_kep=prev_kep_te, prev_ek=prev_ek_te, shrink_alpha=0.25
+        pk, pe, p_dk=pdk, p_de=pde, prev_kep=prev_kep_te, prev_ek=prev_ek_te,
+        shrink_alpha=(0.35 if is_small else 0.28),
     )
 
 
 def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=None, seed=42):
-    """Fallback ringan jika dijalankan di environment tanpa LGBM/XGB/CatBoost."""
     n_te = X_te.shape[0]
 
     def _fit10(y_vec, max_iter=12):
@@ -456,10 +526,10 @@ def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=Non
             return np.full((n_te, 10), 0.1, dtype=np.float64)
         clf = HistGradientBoostingClassifier(
             max_iter=max_iter,
-            learning_rate=0.10,
+            learning_rate=0.08,
             max_leaf_nodes=8,
             max_bins=64,
-            l2_regularization=5.0,
+            l2_regularization=8.0,
             random_state=seed,
         )
         clf.fit(X_tr, y_vec)
@@ -477,8 +547,7 @@ def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=Non
 
 
 # =============================================================================
-# 6. MODEL FAMILY 4: PYTORCH DEEP HYBRID (TCN + TRANSFORMER + BI-GRU)
-#    GEOMETRY-AWARE LOSS: EXACT (0.80) + BB (0.06) + 4x CIRCULAR +-1 (0.03)
+# 6. MODEL FAMILY 4: PYTORCH DEEP HYBRID (TCN + TRANSFORMER + BI-GRU + SLOT)
 # =============================================================================
 def build_geometry_soft_targets_table():
     mat = np.zeros((100, 100), dtype=np.float32)
@@ -503,7 +572,7 @@ GEO_SOFT_TABLE = build_geometry_soft_targets_table()
 
 if torch is not None:
     class HybridTCNTransformer(nn.Module):
-        def __init__(self, seq_len=20, d_model=32):
+        def __init__(self, seq_len=20, d_model=36):
             super().__init__()
             self.emb_as = nn.Embedding(10, 4)
             self.emb_kop = nn.Embedding(10, 4)
@@ -511,26 +580,27 @@ if torch is not None:
             self.emb_ek = nn.Embedding(10, 6)
             self.emb_2d = nn.Embedding(100, 8)
             self.emb_dow = nn.Embedding(7, 4)
+            self.emb_slot = nn.Embedding(5, 4)
 
             self.pos_emb = nn.Parameter(torch.randn(1, seq_len, d_model) * 0.02)
             self.in_norm = nn.LayerNorm(d_model)
 
             self.tcn1 = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1, dilation=1)
             self.tcn2 = nn.Conv1d(d_model, d_model, kernel_size=3, padding=2, dilation=2)
-            self.tcn_drop = nn.Dropout(0.25)
+            self.tcn_drop = nn.Dropout(0.30)
 
             enc_layer = nn.TransformerEncoderLayer(
                 d_model=d_model,
                 nhead=4,
-                dim_feedforward=64,
-                dropout=0.25,
+                dim_feedforward=72,
+                dropout=0.30,
                 batch_first=True,
                 activation="gelu",
             )
             self.transformer = nn.TransformerEncoder(enc_layer, num_layers=1)
             self.gru = nn.GRU(d_model, d_model // 2, num_layers=1, batch_first=True, bidirectional=True)
             self.out_norm = nn.LayerNorm(d_model * 2)
-            self.drop = nn.Dropout(0.30)
+            self.drop = nn.Dropout(0.35)
 
             self.head_2d = nn.Linear(d_model * 2, 100)
             self.head_kep = nn.Linear(d_model * 2, 10)
@@ -545,6 +615,7 @@ if torch is not None:
                     self.emb_ek(x_seq[:, :, 3]),
                     self.emb_2d(x_seq[:, :, 4]),
                     self.emb_dow(x_seq[:, :, 5]),
+                    self.emb_slot(x_seq[:, :, 6]),
                 ],
                 dim=-1,
             )
@@ -563,10 +634,10 @@ if torch is not None:
 def build_sequence_dataset(data: dict, seq_len: int = 20):
     T = data["count"]
     raw = np.stack(
-        [data["as"], data["kop"], data["kep"], data["ek"], data["n2d"], data["dow"]],
+        [data["as"], data["kop"], data["kep"], data["ek"], data["n2d"], data["dow"], data["slot"]],
         axis=1,
     ).astype(np.int64)
-    S = np.zeros((T + 1, seq_len, 6), dtype=np.int64)
+    S = np.zeros((T + 1, seq_len, 7), dtype=np.int64)
     for t in range(seq_len, T + 1):
         S[t] = raw[t - seq_len : t]
     return S
@@ -598,10 +669,10 @@ def fit_predict_pytorch_warm(
 
     is_fresh = model is None
     if is_fresh:
-        model = HybridTCNTransformer(seq_len=seq_len, d_model=32)
+        model = HybridTCNTransformer(seq_len=seq_len, d_model=36)
 
-    lr = 3.0e-3 if is_fresh else 1.2e-3
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=2.5e-2)
+    lr = 2.6e-3 if is_fresh else 1.0e-3
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3.5e-2)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
     batch_size = 128
 
@@ -614,8 +685,8 @@ def fit_predict_pytorch_warm(
             optimizer.zero_grad()
             l2d, lk, le = model(X_tr[b_idx])
             loss_2d = -(y_soft_2d[b_idx] * F.log_softmax(l2d, dim=-1)).sum(dim=-1).mean()
-            loss_k = F.cross_entropy(lk, yk_tr[b_idx], label_smoothing=0.10)
-            loss_e = F.cross_entropy(le, ye_tr[b_idx], label_smoothing=0.10)
+            loss_k = F.cross_entropy(lk, yk_tr[b_idx], label_smoothing=0.12)
+            loss_e = F.cross_entropy(le, ye_tr[b_idx], label_smoothing=0.12)
             loss = 0.50 * loss_2d + 0.25 * loss_k + 0.25 * loss_e
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -633,13 +704,13 @@ def fit_predict_pytorch_warm(
     prod = (pk[:, :, None] * pe[:, None, :]).reshape(n_te, 100)
     prod /= prod.sum(axis=1, keepdims=True)
     blended = 0.50 * p2d + 0.50 * prod
-    blended = 0.80 * blended + 0.20 * 0.01
+    blended = 0.72 * blended + 0.28 * 0.01
     blended /= blended.sum(axis=1, keepdims=True)
     return blended, model
 
 
 # =============================================================================
-# 7. MODEL FAMILY 5: MATRIKS 7-1 (LOGIKA MAS CAHYO) + JOINT MARKOV + BAYES
+# 7. MODEL FAMILY 5: MATRIKS 7-1 (LOGIKA MAS CAHYO) + JOINT MARKOV + SLOT BAYES
 # =============================================================================
 def _scan_matrix_7to1_single(seq: np.ndarray, t: int) -> np.ndarray:
     scores = np.full(10, 0.5, dtype=np.float64)
@@ -671,7 +742,7 @@ def _scan_matrix_7to1_single(seq: np.ndarray, t: int) -> np.ndarray:
             age_r = (len(rec) - 1 - m_idx) / float(len(rec))
             np.add.at(scores, rec[m_idx + 1], 1.5 * np.exp(-1.5 * age_r))
 
-    return shrink_prob(scores, alpha=0.20)
+    return shrink_prob(scores, alpha=0.25)
 
 
 def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.ndarray:
@@ -679,6 +750,8 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
     ek = data["ek"]
     n2d = data["n2d"]
     dow = data["dow"]
+    slot = data["slot"]
+    is_macau = data["is_macau"]
     T = data["count"]
     out = np.zeros((len(pred_indices), 100), dtype=np.float64)
 
@@ -686,13 +759,24 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
         pk = _scan_matrix_7to1_single(kep, t)
         pe = _scan_matrix_7to1_single(ek, t)
 
-        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
-        dow_mask = (dow[:t] == target_dow)
-        if np.sum(dow_mask) >= 15:
-            dk_cnt = np.bincount(kep[:t][dow_mask], minlength=10).astype(np.float64) + 2.0
-            de_cnt = np.bincount(ek[:t][dow_mask], minlength=10).astype(np.float64) + 2.0
-            pk = 0.80 * pk + 0.20 * (dk_cnt / dk_cnt.sum())
-            pe = 0.80 * pe + 0.20 * (de_cnt / de_cnt.sum())
+        if is_macau:
+            target_slot = int(slot[t]) if t < T else ((int(slot[T - 1]) + 1) % 5 if T > 0 else 0)
+            slot_mask = (slot[:t] == target_slot)
+            if np.sum(slot_mask) >= 15:
+                sk_seq = kep[:t][slot_mask]
+                se_seq = ek[:t][slot_mask]
+                pk_slot = _scan_matrix_7to1_single(sk_seq, len(sk_seq))
+                pe_slot = _scan_matrix_7to1_single(se_seq, len(se_seq))
+                pk = 0.55 * pk + 0.45 * pk_slot
+                pe = 0.55 * pe + 0.45 * pe_slot
+        else:
+            target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
+            dow_mask = (dow[:t] == target_dow)
+            if np.sum(dow_mask) >= 15:
+                dk_cnt = np.bincount(kep[:t][dow_mask], minlength=10).astype(np.float64) + 3.0
+                de_cnt = np.bincount(ek[:t][dow_mask], minlength=10).astype(np.float64) + 3.0
+                pk = 0.80 * pk + 0.20 * (dk_cnt / dk_cnt.sum())
+                pe = 0.80 * pe + 0.20 * (de_cnt / de_cnt.sum())
 
         prod = np.outer(pk, pe).reshape(100)
 
@@ -701,7 +785,7 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
             w0 = max(1, t - 250)
             deltas = (n2d[w0:t] - n2d[w0 - 1 : t - 1]) % 100
             last_n2d = int(n2d[t - 1])
-            d_cnt = np.bincount(deltas, minlength=100).astype(np.float64) + 2.5
+            d_cnt = np.bincount(deltas, minlength=100).astype(np.float64) + 3.0
             d_prob = d_cnt / d_cnt.sum()
             for delta_val in range(100):
                 p_delta_2d[(last_n2d + delta_val) % 100] = d_prob[delta_val]
@@ -709,7 +793,7 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
         p_pair_2d = np.full(100, 0.01, dtype=np.float64)
         if t >= 20:
             w0 = max(0, t - 120)
-            p_cnt = np.full(55, 1.5, dtype=np.float64)
+            p_cnt = np.full(55, 2.0, dtype=np.float64)
             for idx_j in range(w0, t):
                 p_cnt[unordered_pair_idx(int(kep[idx_j]), int(ek[idx_j]))] += math.exp(-0.015 * (t - 1 - idx_j))
             p_cnt /= p_cnt.sum()
@@ -732,52 +816,54 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
         log_comb -= log_comb.max()
         p_final = np.exp(log_comb)
         p_final /= p_final.sum()
-        out[row_i] = shrink_prob(p_final, alpha=0.18)
+        out[row_i] = shrink_prob(p_final, alpha=0.22)
 
     return out
 
 
 # =============================================================================
-# 8. WALK-FORWARD META-STACKER & PORTFOLIO 10-LINE DECODER (MMR)
+# 8. WALK-FORWARD META-STACKER WITH TEMPERATURE SCALING & PORTFOLIO MMR
 # =============================================================================
 def fit_stacker_weights(model_probs_list, y_true: np.ndarray):
     M = len(model_probs_list)
     N = len(y_true)
     if N < 10:
-        return np.full(M, 1.0 / M, dtype=np.float64), 0.35
+        return np.full(M, 1.0 / M, dtype=np.float64), 1.5, 0.35
 
-    p_true_mat = np.stack(
-        [np.clip(mp[np.arange(N), y_true], 1e-7, 1.0) for mp in model_probs_list],
-        axis=0,
-    )
+    P_stack = np.stack([np.clip(mp, 1e-7, 1.0) for mp in model_probs_list], axis=0)
+    idx_n = np.arange(N)
 
     def objective(params):
         w = params[:M]
-        gamma = params[M]
-        p_mix = np.dot(w, p_true_mat)
-        p_cal = (1.0 - gamma) * p_mix + gamma * 0.01
-        nll = -np.mean(np.log(np.clip(p_cal, 1e-9, 1.0)))
-        reg = 0.015 * np.sum((w - (1.0 / M)) ** 2)
+        temp = params[M]
+        gamma = params[M + 1]
+        p_mix = np.tensordot(w, P_stack, axes=([0], [0]))
+        p_t = apply_temperature(p_mix, temp)
+        p_cal = (1.0 - gamma) * p_t + gamma * 0.01
+        nll = -np.mean(np.log(np.clip(p_cal[idx_n, y_true], 1e-9, 1.0)))
+        reg = 0.02 * np.sum((w - (1.0 / M)) ** 2)
         return float(nll + reg)
 
-    x0 = np.concatenate([np.full(M, 1.0 / M), [0.35]])
-    bounds = [(0.0, 1.0)] * M + [(0.05, 0.85)]
+    x0 = np.concatenate([np.full(M, 1.0 / M), [1.5, 0.35]])
+    bounds = [(0.0, 1.0)] * M + [(0.8, 5.0), (0.05, 0.90)]
     constraints = [{"type": "eq", "fun": lambda p: np.sum(p[:M]) - 1.0}]
 
     res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints)
     if res.success and np.all(np.isfinite(res.x)):
         w = np.clip(res.x[:M], 0.0, 1.0)
         w = w / w.sum() if w.sum() > 0 else np.full(M, 1.0 / M)
-        gamma = float(np.clip(res.x[M], 0.05, 0.85))
-        return w, gamma
-    return np.full(M, 1.0 / M, dtype=np.float64), 0.35
+        temp = float(np.clip(res.x[M], 0.8, 5.0))
+        gamma = float(np.clip(res.x[M + 1], 0.05, 0.90))
+        return w, temp, gamma
+    return np.full(M, 1.0 / M, dtype=np.float64), 1.5, 0.35
 
 
-def blend_with_weights(model_probs_list, weights: np.ndarray, gamma: float) -> np.ndarray:
+def blend_with_weights(model_probs_list, weights: np.ndarray, temp: float, gamma: float) -> np.ndarray:
     mix = np.zeros_like(model_probs_list[0], dtype=np.float64)
     for w, mp in zip(weights, model_probs_list):
         mix += w * mp
-    cal = (1.0 - gamma) * mix + gamma * 0.01
+    p_t = apply_temperature(mix, temp)
+    cal = (1.0 - gamma) * p_t + gamma * 0.01
     cal /= cal.sum(axis=-1, keepdims=True)
     return cal
 
@@ -915,11 +1001,11 @@ MODEL_NAMES = ["lgbm", "catboost", "xgboost", "pytorch_tcn_transformer", "matrik
 
 def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120, n_folds: int = 3):
     t0 = time.time()
-    full_data = parse_market_draws(raw_list)
+    full_data = parse_market_draws(raw_list, m_id=m_id)
     if full_data is None or full_data["count"] < 120:
         return None
 
-    data = parse_market_draws(raw_list[-1500:]) if full_data["count"] > 1500 else full_data
+    data = parse_market_draws(raw_list[-1500:], m_id=m_id) if full_data["count"] > 1500 else full_data
     T = data["count"]
     seq_len = 20
     X_all, y_dict = build_causal_features(data)
@@ -959,7 +1045,6 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
         )
         oos_probs[4][rel_s:rel_e] = predict_matriks_markov_bayes(data, pred_idx)
 
-    # Strictly Out-of-Sample Nested Meta-Stacker evaluation
     nested_stack_probs = np.zeros((n_eval, 100), dtype=np.float64)
     for f in range(n_folds):
         rel_s = int(fold_edges[f]) - eval_start
@@ -968,12 +1053,12 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
             continue
         if f == 0:
             w_f = np.full(len(MODEL_NAMES), 1.0 / len(MODEL_NAMES))
-            g_f = 0.35
+            t_f, g_f = 1.6, 0.40
         else:
             prev_list = [mp[:rel_s] for mp in oos_probs]
-            w_f, g_f = fit_stacker_weights(prev_list, y_eval_true[:rel_s])
+            w_f, t_f, g_f = fit_stacker_weights(prev_list, y_eval_true[:rel_s])
         fold_list = [mp[rel_s:rel_e] for mp in oos_probs]
-        nested_stack_probs[rel_s:rel_e] = blend_with_weights(fold_list, w_f, g_f)
+        nested_stack_probs[rel_s:rel_e] = blend_with_weights(fold_list, w_f, t_f, g_f)
 
     per_model_metrics = {
         m_name: evaluate_predictions(mp, y_eval_true)
@@ -981,8 +1066,7 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
     }
     ensemble_metrics = evaluate_predictions(nested_stack_probs, y_eval_true)
 
-    # Final stacker weights + final retrain on 100% draws for upcoming draw T
-    final_w, final_gamma = fit_stacker_weights(oos_probs, y_eval_true)
+    final_w, final_temp, final_gamma = fit_stacker_weights(oos_probs, y_eval_true)
 
     tr_start_full = max(seq_len, T - 1100)
     X_tr_full = X_all[tr_start_full:T]
@@ -1004,7 +1088,7 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
         predict_matriks_markov_bayes(data, next_idx),
     ]
 
-    final_next_prob = blend_with_weights(next_probs, final_w, final_gamma)[0]
+    final_next_prob = blend_with_weights(next_probs, final_w, final_temp, final_gamma)[0]
     top10_lines, bbfs5 = select_portfolio_10_lines(final_next_prob)
 
     top10_scores = {
@@ -1019,6 +1103,7 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
     elapsed = round(time.time() - t0, 1)
     return {
         "market_id": m_id,
+        "market_name": MARKET_LABELS.get(m_id, m_id),
         "based_on_count": full_data["count"],
         "based_on_latest": full_data["nums"][-1],
         "based_on_label": full_data["labels"][-1],
@@ -1031,6 +1116,7 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
             name: round(float(w) * 100.0, 1)
             for name, w in zip(MODEL_NAMES, final_w)
         },
+        "temperature": round(final_temp, 3),
         "shrinkage_gamma": round(final_gamma, 3),
         "regime": detect_regime_stats(data),
         "backtest_ensemble": ensemble_metrics,
@@ -1041,12 +1127,55 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
 
 
 # =============================================================================
-# 10. MAIN ENTRYPOINT (EVENT-DRIVEN INCREMENTAL TRAINING)
+# 10. AUTO-GENERATE RINGKASAN_PREDIKSI.md (MUDAH DIBACA LANGSUNG DI HP)
+# =============================================================================
+def write_markdown_dashboard(md_path: str, payload: dict):
+    summary = payload.get("summary", {})
+    markets = payload.get("markets", {})
+    updated = payload.get("updated_at_wib", "-")
+
+    lines = [
+        "# Ringkasan Prediksi Heavy AI 2D (11 Pasaran)",
+        "",
+        f"> **Pembaruan Terakhir:** `{updated}`  ",
+        f"> **Mesin:** `{payload.get('engine_version', AI_ENGINE_VERSION)}`  ",
+        f"> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`{summary.get('avg_top10_hit_rate', 0):.2f}%`** (Acak `10.00%`) | Exact+BB **`{summary.get('avg_bb_plus_exact_rate', 0):.2f}%`** | Exact+±1 **`{summary.get('avg_pm1_plus_exact_rate', 0):.2f}%`** | Log-Loss **`{summary.get('avg_oos_log_loss', 4.6052):.4f}`**",
+        "",
+        "| Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |",
+        "| :--- | :--- | :---: | :--- | :---: | :---: | :---: |",
+    ]
+
+    for m_id, entry in markets.items():
+        name = entry.get("market_name", MARKET_LABELS.get(m_id, m_id))
+        last4 = entry.get("based_on_latest", "-")
+        lbl = entry.get("based_on_label", "-")
+        cnt = entry.get("based_on_count", 0)
+        top10 = " · ".join(entry.get("top10_2d", []))
+        bbfs5 = entry.get("bbfs5", "-")
+        bm = entry.get("backtest_ensemble", {})
+        ex10 = f"{bm.get('top10_hit_rate', 0):.2f}%"
+        ll = f"{bm.get('oos_log_loss', 4.6052):.4f}"
+        lines.append(f"| **{name}** | `{last4}` ({lbl}) | {cnt} | `{top10}` | `{bbfs5}` | {ex10} | {ll} |")
+
+    lines.extend([
+        "",
+        "---",
+        "*File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`. Tidak perlu menjalankan workflow manual untuk melihat prediksi terbaru.*",
+        "",
+    ])
+
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
+# =============================================================================
+# 11. MAIN ENTRYPOINT (EVENT-DRIVEN INCREMENTAL TRAINING)
 # =============================================================================
 def main():
-    parser = argparse.ArgumentParser(description="Cahyo-Data Heavy AI 2D Engine")
+    parser = argparse.ArgumentParser(description="Cahyo-Data Heavy AI 2D Engine v1.1")
     parser.add_argument("--data", default="data.json", help="Path ke data.json")
     parser.add_argument("--out", default="predictions.json", help="Path output predictions.json")
+    parser.add_argument("--md", default="RINGKASAN_PREDIKSI.md", help="Path output tabel ringkasan Markdown")
     parser.add_argument("--force", action="store_true", help="Paksa latih ulang semua 11 pasaran")
     parser.add_argument("--eval-window", type=int, default=120, help="Jumlah periode Walk-Forward Backtest")
     parser.add_argument("--folds", type=int, default=3, help="Jumlah fold Walk-Forward")
@@ -1085,12 +1214,13 @@ def main():
     retrained_count = 0
     total_t0 = time.time()
 
-    print("-" * 106)
+    sep_line = "-" * 130
+    print(sep_line)
     print(
-        f"{'PASARAN':<12} | {'STATUS':<8} | {'EXACT10':>7} | {'BB+EX':>6} | {'+-1+EX':>6} | "
-        f"{'LOGLOSS':>7} | {'TOP 10 LINE 2D':<31} | {'WAKTU':>5}"
+        f"{'PASARAN':<10} | {'STATUS':<7} | {'LAST 4D (LABEL)':<24} | {'EXACT10':>7} | {'BB+EX':>6} | "
+        f"{'+-1+EX':>6} | {'LOGLOSS':>7} | {'TOP 10 LINE 2D':<30} | {'WAKTU':>5}"
     )
-    print("-" * 106)
+    print(sep_line)
 
     for m_id, raw_list in markets_raw.items():
         if filter_ids and m_id not in filter_ids:
@@ -1098,7 +1228,11 @@ def main():
         if not raw_list:
             continue
 
-        latest_num = raw_list[-1].split("|", 1)[0].strip()
+        parts_last = raw_list[-1].split("|", 1)
+        latest_num = parts_last[0].strip()
+        latest_lbl = parts_last[1].strip() if len(parts_last) > 1 else ""
+        last_info = f"{latest_num} ({latest_lbl})"[:24]
+
         prev_entry = existing_preds.get(m_id)
         unchanged = (
             not args.force
@@ -1111,9 +1245,9 @@ def main():
             bm = prev_entry.get("backtest_ensemble", {})
             lines_s = " ".join(prev_entry.get("top10_2d", []))
             print(
-                f"{m_id:<12} | {'CACHE':<8} | {bm.get('top10_hit_rate', 0):>6.2f}% | "
+                f"{m_id:<10} | {'CACHE':<7} | {last_info:<24} | {bm.get('top10_hit_rate', 0):>6.2f}% | "
                 f"{bm.get('bb_plus_exact_rate', 0):>5.1f}% | {bm.get('pm1_plus_exact_rate', 0):>5.1f}% | "
-                f"{bm.get('oos_log_loss', 4.605):>7.4f} | {lines_s:<31} | {'0.0s':>5}"
+                f"{bm.get('oos_log_loss', 4.605):>7.4f} | {lines_s:<30} | {'0.0s':>5}"
             )
             continue
 
@@ -1124,7 +1258,7 @@ def main():
             n_folds=args.folds,
         )
         if res is None:
-            print(f"{m_id:<12} | {'SKIP':<8} | Data terlalu sedikit (<120 periode)")
+            print(f"{m_id:<10} | {'SKIP':<7} | {last_info:<24} | Data terlalu sedikit (<120 periode)")
             continue
 
         out_markets[m_id] = res
@@ -1132,12 +1266,12 @@ def main():
         bm = res["backtest_ensemble"]
         lines_s = " ".join(res["top10_2d"])
         print(
-            f"{m_id:<12} | {'TRAINED':<8} | {bm['top10_hit_rate']:>6.2f}% | "
+            f"{m_id:<10} | {'TRAINED':<7} | {last_info:<24} | {bm['top10_hit_rate']:>6.2f}% | "
             f"{bm['bb_plus_exact_rate']:>5.1f}% | {bm['pm1_plus_exact_rate']:>5.1f}% | "
-            f"{bm['oos_log_loss']:>7.4f} | {lines_s:<31} | {res['train_seconds']:>4.1f}s"
+            f"{bm['oos_log_loss']:>7.4f} | {lines_s:<30} | {res['train_seconds']:>4.1f}s"
         )
 
-    print("-" * 106)
+    print(sep_line)
 
     all_exact, all_bb, all_pm1, all_ll = [], [], [], []
     for m_id, entry in out_markets.items():
@@ -1171,8 +1305,8 @@ def main():
     )
     print(f"  Rata-rata OOS Log-Loss : {summary['avg_oos_log_loss']:.4f} (Baseline acak: 4.6052)")
 
-    if retrained_count == 0 and os.path.exists(args.out):
-        print("Semua pasaran sudah up-to-date di predictions.json. Melewati penulisan file.")
+    if retrained_count == 0 and os.path.exists(args.out) and os.path.exists(args.md):
+        print("Semua pasaran sudah up-to-date. Melewati penulisan file.")
         return
 
     now_wib = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
@@ -1187,7 +1321,8 @@ def main():
 
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{args.out} berhasil disimpan ({os.path.getsize(args.out) // 1024} KB) pada {now_wib}")
+    write_markdown_dashboard(args.md, payload)
+    print(f"{args.out} ({os.path.getsize(args.out) // 1024} KB) & {args.md} berhasil disimpan pada {now_wib}")
 
 
 if __name__ == "__main__":

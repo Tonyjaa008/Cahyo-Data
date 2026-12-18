@@ -1,12 +1,18 @@
-name: Sinkronisasi Data & Heavy AI 2D Engine
+name: Sinkronisasi Data, Heavy AI 2D & Telegram
 
 on:
   schedule:
     - cron: '*/15 * * * *'
+    - cron: '30 16 * * *' # 23:30 WIB tepat untuk rekap harian 10 pasaran
   workflow_dispatch:
     inputs:
       force_retrain:
         description: 'Paksa latih ulang semua 11 pasaran dari awal'
+        required: false
+        default: false
+        type: boolean
+      test_telegram:
+        description: 'Kirim tes analisa (10 Pasaran + Macau) ke Telegram sekarang'
         required: false
         default: false
         type: boolean
@@ -70,7 +76,7 @@ jobs:
     if: >-
       needs.sync_data.outputs.data_changed == 'true' ||
       needs.sync_data.outputs.need_initial_ai == 'true' ||
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.force_retrain == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -104,7 +110,7 @@ jobs:
           else
             python train_ai.py
           fi
-      
+
       - name: 6. Simpan predictions.json & RINGKASAN_PREDIKSI.md
         run: |
           if [ -n "$(git status --porcelain predictions.json RINGKASAN_PREDIKSI.md)" ]; then
@@ -117,4 +123,51 @@ jobs:
           else
             echo "Tidak ada perubahan pada predictions.json."
           fi
-       
+
+  notify_telegram:
+    needs: [sync_data, train_ai]
+    if: >-
+      always() &&
+      needs.sync_data.result == 'success' &&
+      (needs.train_ai.result == 'success' || needs.train_ai.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 1. Checkout Repo Terbaru
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 2. Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. Instal Requests
+        run: pip install --quiet requests
+
+      - name: 4. Kirim Analisa ke Telegram (23:30 WIB Harian + Macau per Putaran)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_GROUP_ID: ${{ secrets.TELEGRAM_GROUP_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+        run: |
+          if [ "${{ github.event.inputs.test_telegram }}" = "true" ]; then
+            python notify_telegram.py --force-daily --force-macau
+          else
+            python notify_telegram.py
+          fi
+
+      - name: 5. Simpan telegram_state.json
+        run: |
+          if [ -n "$(git status --porcelain telegram_state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add telegram_state.json
+            git commit -m "Update status pengiriman Telegram"
+            git pull --rebase origin main || true
+            git push
+          else
+            echo "Tidak ada perubahan pada telegram_state.json."
+          fi

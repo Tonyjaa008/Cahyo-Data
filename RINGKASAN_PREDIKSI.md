@@ -1,8 +1,8 @@
 # Ringkasan Prediksi Heavy AI 2D (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-18 16:14:07 WIB`  
+> **Pembaruan Terakhir:** `2026-12-18 17:29:05 WIB`  
 > **Mesin:** `v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)`  
-> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`10.99%`** (Acak `10.00%`) | Exact+BB **`19.09%`** | Exact+±1 **`42.73%`** | Log-Loss **`4.6149`**
+> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`11.06%`** (Acak `10.00%`) | Exact+BB **`19.24%`** | Exact+±1 **`42.65%`** | Log-Loss **`4.6147`**
 
 | Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
@@ -15,7 +15,7 @@
 | **Cambodia** | `8843` (Jumat (18-12-2026)) | 2901 | `87 · 47 · 97 · 39 · 89 · 37 · 91 · 49 · 81 · 17` | `79841` | 10.00% | 4.6085 |
 | **Taiwan** | `3437` (Kamis (2026)) | 2900 | `75 · 14 · 12 · 76 · 84 · 57 · 72 · 95 · 64 · 15` | `57462` | 5.83% | 4.6134 |
 | **China** | `0204` (Jumat (2026)) | 2544 | `59 · 52 · 46 · 56 · 23 · 51 · 73 · 12 · 96 · 53` | `52631` | 11.67% | 4.6089 |
-| **Japan** | `9702` (Kamis (2026)) | 2517 | `56 · 53 · 74 · 57 · 26 · 80 · 19 · 71 · 34 · 95` | `57613` | 13.33% | 4.6110 |
+| **Japan** | `2368` (Jumat (2026)) | 2518 | `75 · 12 · 80 · 73 · 76 · 72 · 19 · 21 · 06 · 35` | `71205` | 14.17% | 4.6083 |
 | **Bullseye** | `4691` (Jumat (2026)) | 2894 | `17 · 87 · 43 · 14 · 80 · 48 · 96 · 19 · 73 · 37` | `87143` | 9.17% | 4.6422 |
 
 ---

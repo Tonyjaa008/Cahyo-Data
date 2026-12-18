@@ -1,22 +1,30 @@
-name: Auto Sync Data Pasaran
+name: Sinkronisasi Data & Heavy AI 2D Engine
 
 on:
   schedule:
-    # Jalan otomatis tiap 5 menit dari 11:00 WIB s/d 01:59 WIB (12:00 - 02:59 WITA)
-    - cron: '*/5 4-18 * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
+    inputs:
+      force_retrain:
+        description: 'Paksa latih ulang semua 11 pasaran dari awal'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
 
 concurrency:
   group: sync-market-data
   cancel-in-progress: false
 
-permissions:
-  contents: write
-
 jobs:
   sync_data:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      data_changed: ${{ steps.commit_data.outputs.changed }}
+      need_initial_ai: ${{ steps.check_ai.outputs.missing }}
     steps:
       - name: 1. Checkout Repo
         uses: actions/checkout@v4
@@ -26,22 +34,86 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: 3. Install Library (Termasuk curl_cffi Anti-Blokir)
-        run: pip install curl_cffi requests beautifulsoup4 lxml
+      - name: 3. Instal Library Sinkronisasi
+        run: pip install --quiet requests beautifulsoup4 lxml urllib3 curl_cffi
 
       - name: 4. Jalankan Bot Sinkronisasi 11 Pasaran
         run: python sync_data.py
 
       - name: 5. Simpan data.json Jika Ada Angka Baru
+        id: commit_data
         run: |
-          if [ -f data.json ]; then
+          if [ -n "$(git status --porcelain data.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add data.json
-            if ! git diff --cached --quiet; then
-              git commit -m "Auto update data pasaran"
-              git push
-            else
-              echo "Belum ada perubahan angka baru."
-            fi
+            git commit -m "Pembaruan otomatis data pasar"
+            git pull --rebase origin main || true
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tidak ada perubahan pada data.json."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 6. Cek Keberadaan predictions.json
+        id: check_ai
+        run: |
+          if [ ! -f predictions.json ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  train_ai:
+    needs: sync_data
+    if: >-
+      needs.sync_data.outputs.data_changed == 'true' ||
+      needs.sync_data.outputs.need_initial_ai == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 1. Checkout Repo Terbaru
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 2. Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. Cache Pip Heavy AI
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-cahyo-ai-v1-${{ runner.os }}-py311
+          restore-keys: |
+            pip-cahyo-ai-v1-${{ runner.os }}-
+
+      - name: 4. Instal Heavy AI Stack (PyTorch CPU + LGBM + CatBoost + XGBoost)
+        run: |
+          pip install --quiet numpy scipy scikit-learn lightgbm xgboost catboost
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: 5. Jalankan Walk-Forward Backtest & Heavy AI 2D
+        run: |
+          if [ "${{ github.event.inputs.force_retrain }}" = "true" ]; then
+            python train_ai.py --force
+          else
+            python train_ai.py
+          fi
+
+      - name: 6. Simpan predictions.json
+        run: |
+          if [ -n "$(git status --porcelain predictions.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add predictions.json
+            git commit -m "Pembaruan otomatis Heavy AI 2D predictions.json"
+            git pull --rebase origin main || true
+            git push
+          else
+            echo "Tidak ada perubahan pada predictions.json."
           fi

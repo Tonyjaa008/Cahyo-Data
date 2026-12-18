@@ -71,6 +71,7 @@ def format_daily_message(pred_payload: dict, now_wib: datetime) -> str:
     lines = [
         "📊 <b>ANALISA HARIAN HEAVY AI 2D (10 PASARAN)</b>",
         f"🕒 <i>{now_wib.strftime('%d-%m-%Y %H:%M WIB')}</i>",
+        "<i>(Ketuk angka 2D / BBFS untuk langsung salin)</i>",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
 
@@ -82,23 +83,23 @@ def format_daily_message(pred_payload: dict, now_wib: datetime) -> str:
         count_included += 1
         last4 = html.escape(str(entry.get("based_on_latest", "-")))
         last_lbl = html.escape(str(entry.get("based_on_label", "-")))
-        top10 = " · ".join(entry.get("top10_2d", []))
+        top10 = "*".join(entry.get("top10_2d", []))
         bbfs5 = html.escape(str(entry.get("bbfs5", "-")))
         bm = entry.get("backtest_ensemble", {})
         ex10 = bm.get("top10_hit_rate", 0.0)
 
         lines.append(
             f"\n<b>{count_included}. {html.escape(name)}</b> ({sched})\n"
-            f"├ Result Terakhir: <code>{last4}</code> ({last_lbl})\n"
-            f"├ Top 10 2D: <code>{html.escape(top10)}</code>\n"
-            f"└ BBFS 5D: <code>{bbfs5}</code> | OOS: {ex10:.1f}%"
+            f"├ Result: {last4} ({last_lbl})\n"
+            f"├ 2D: <code>{html.escape(top10)}</code>\n"
+            f"└ BBFS: <code>{bbfs5}</code>  (OOS {ex10:.1f}%)"
         )
 
     lines.extend([
         "",
         "━━━━━━━━━━━━━━━━━━━━",
         f"⚙️ <i>Update AI: {updated}</i>",
-        "<i>Cek Result Terakhir di tiap pasaran untuk memastikan sinkronisasi valid.</i>",
+        "<i>Cek Result di tiap pasaran untuk memastikan sinkronisasi valid.</i>",
     ])
     return "\n".join(lines)
 
@@ -107,7 +108,7 @@ def format_macau_message(entry: dict, now_wib: datetime) -> str:
     last4 = html.escape(str(entry.get("based_on_latest", "-")))
     last_lbl = html.escape(str(entry.get("based_on_label", "-")))
     nxt_p = html.escape(next_macau_putaran_label(str(entry.get("based_on_label", ""))))
-    top10 = " · ".join(entry.get("top10_2d", []))
+    top10 = "*".join(entry.get("top10_2d", []))
     bbfs5 = html.escape(str(entry.get("bbfs5", "-")))
     kep4 = "".join(str(d) for d in entry.get("kepala_top4", []))
     ek4 = "".join(str(d) for d in entry.get("ekor_top4", []))
@@ -119,12 +120,14 @@ def format_macau_message(entry: dict, now_wib: datetime) -> str:
         f"🎯 <b>ANALISA TOTO MACAU → {nxt_p}</b>",
         f"🕒 <i>{now_wib.strftime('%d-%m-%Y %H:%M WIB')}</i>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"📌 Result Terakhir: <code>{last4}</code> ({last_lbl})",
+        f"📌 Result Terakhir: {last4} ({last_lbl})",
         f"📚 Total Riwayat: {cnt} periode",
         "",
-        f"🔥 <b>Top 10 Line 2D:</b>\n<code>{html.escape(top10)}</code>",
+        "🔥 <b>Top 10 Line 2D (tap untuk salin):</b>",
+        f"<code>{html.escape(top10)}</code>",
+        "",
         f"🎲 <b>BBFS 5D:</b> <code>{bbfs5}</code>",
-        f"🧭 <b>Kepala/Ekor:</b> <code>{html.escape(kep4)}</code> / <code>{html.escape(ek4)}</code>",
+        f"🧭 <b>Kepala / Ekor:</b> {html.escape(kep4)} / {html.escape(ek4)}",
         f"📈 <b>OOS Exact10:</b> {ex10:.1f}%",
         "━━━━━━━━━━━━━━━━━━━━",
     ]

@@ -1,8 +1,8 @@
 # Ringkasan Prediksi Heavy AI 2D (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-19 11:59:39 WIB`  
+> **Pembaruan Terakhir:** `2026-12-19 12:24:04 WIB`  
 > **Mesin:** `v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)`  
-> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`11.74%`** (Acak `10.00%`) | Exact+BB **`19.01%`** | Exact+±1 **`43.26%`** | Log-Loss **`4.6135`**
+> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`11.82%`** (Acak `10.00%`) | Exact+BB **`19.32%`** | Exact+±1 **`43.56%`** | Log-Loss **`4.6121`**
 
 | Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
@@ -16,7 +16,7 @@
 | **Taiwan** | `8324` (Jumat (2026)) | 2901 | `75 · 57 · 63 · 73 · 54 · 87 · 76 · 84 · 42 · 97` | `73546` | 10.00% | 4.6083 |
 | **China** | `0204` (Jumat (2026)) | 2544 | `59 · 52 · 46 · 56 · 23 · 51 · 73 · 12 · 96 · 53` | `52631` | 11.67% | 4.6089 |
 | **Japan** | `2368` (Jumat (2026)) | 2518 | `75 · 12 · 80 · 73 · 76 · 72 · 19 · 21 · 06 · 35` | `71205` | 14.17% | 4.6083 |
-| **Bullseye** | `4691` (Jumat (2026)) | 2894 | `17 · 87 · 43 · 14 · 80 · 48 · 96 · 19 · 73 · 37` | `87143` | 9.17% | 4.6422 |
+| **Bullseye** | `3508` (Sabtu (2026)) | 2895 | `91 · 80 · 45 · 94 · 16 · 48 · 83 · 71 · 59 · 25` | `48915` | 10.00% | 4.6266 |
 
 ---
 *File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`. Tidak perlu menjalankan workflow manual untuk melihat prediksi terbaru.*

@@ -1,8 +1,8 @@
 # Ringkasan Prediksi Heavy AI 2D (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-19 20:58:31 WIB`  
+> **Pembaruan Terakhir:** `2026-12-19 22:13:10 WIB`  
 > **Mesin:** `v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)`  
-> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`10.76%`** (Acak `10.00%`) | Exact+BB **`18.71%`** | Exact+±1 **`41.67%`** | Log-Loss **`4.6124`**
+> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`10.68%`** (Acak `10.00%`) | Exact+BB **`18.56%`** | Exact+±1 **`41.74%`** | Log-Loss **`4.6130`**
 
 | Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
@@ -11,7 +11,7 @@
 | **Hongkong Lotto** | `8534` (Jumat (2026)) | 821 | `05 · 90 · 23 · 32 · 76 · 18 · 41 · 87 · 59 · 64` | `02938` | 14.17% | 4.6248 |
 | **Hongkong Pools** | `4391` (Jumat (2026)) | 3270 | `89 · 49 · 84 · 81 · 43 · 34 · 69 · 52 · 23 · 40` | `48931` | 13.33% | 4.6063 |
 | **Singapore** | `6324` (Sabtu (2026)) | 1753 | `24 · 91 · 15 · 38 · 09 · 60 · 53 · 87 · 42 · 76` | `91405` | 8.33% | 4.6211 |
-| **Toto Macau** | `3010` (Putaran 4 (19 Des 2026)) | 1072 | `57 · 84 · 26 · 38 · 62 · 15 · 49 · 91 · 70 · 03` | `57862` | 9.17% | 4.6188 |
+| **Toto Macau** | `1055` (Putaran 5 (19 Des 2026)) | 1073 | `57 · 78 · 81 · 26 · 92 · 15 · 69 · 34 · 43 · 50` | `78162` | 8.33% | 4.6253 |
 | **Cambodia** | `4561` (Sabtu (19-12-2026)) | 2902 | `09 · 83 · 48 · 89 · 08 · 49 · 81 · 59 · 38 · 07` | `89340` | 13.33% | 4.5938 |
 | **Taiwan** | `7067` (Sabtu (2026)) | 2902 | `76 · 79 · 14 · 67 · 73 · 56 · 42 · 75 · 97 · 01` | `76459` | 7.50% | 4.6054 |
 | **China** | `6679` (Sabtu (2026)) | 2545 | `22 · 67 · 02 · 51 · 28 · 31 · 15 · 07 · 62 · 56` | `21568` | 16.67% | 4.6030 |

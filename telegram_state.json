@@ -1,6 +1,228 @@
 {
   "last_macau_sig": "1075|1203|Putaran 1 (20 Des 2026)",
-  "last_macau_sent_wib": "2026-12-20 00:13:58 WIB",
-  "last_daily_sent_wib": "2026-12-19 23:32:46 WIB",
-  "last_daily_date": "2026-12-19"
+  "last_macau_sent_wib": "2026-12-20 06:03:14 WIB",
+  "last_daily_sent_wib": "2026-12-20 06:03:14 WIB",
+  "last_daily_date": "2026-12-19",
+  "last_sent_preds": {
+    "ttm": {
+      "based_on_count": 1075,
+      "based_on_latest": "1203",
+      "based_on_label": "Putaran 1 (20 Des 2026)",
+      "top10_2d": [
+        "26",
+        "72",
+        "94",
+        "37",
+        "68",
+        "05",
+        "80",
+        "53",
+        "49",
+        "18"
+      ],
+      "bbfs5": "23745",
+      "cb_digit": "3",
+      "cb_grade": "C"
+    },
+    "cmd": {
+      "based_on_count": 2902,
+      "based_on_latest": "4561",
+      "based_on_label": "Sabtu (19-12-2026)",
+      "top10_2d": [
+        "09",
+        "83",
+        "49",
+        "89",
+        "08",
+        "59",
+        "93",
+        "48",
+        "07",
+        "81"
+      ],
+      "bbfs5": "89034",
+      "cb_digit": "6",
+      "cb_grade": "C"
+    },
+    "bls": {
+      "based_on_count": 2895,
+      "based_on_latest": "3508",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "91",
+        "45",
+        "80",
+        "94",
+        "13",
+        "26",
+        "71",
+        "48",
+        "59",
+        "34"
+      ],
+      "bbfs5": "14973",
+      "cb_digit": "1",
+      "cb_grade": "A"
+    },
+    "sdy_lotto": {
+      "based_on_count": 838,
+      "based_on_latest": "1176",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "31",
+        "54",
+        "63",
+        "76",
+        "01",
+        "40",
+        "12",
+        "85",
+        "56",
+        "23"
+      ],
+      "bbfs5": "61573",
+      "cb_digit": "7",
+      "cb_grade": "C"
+    },
+    "sdy_pools": {
+      "based_on_count": 3272,
+      "based_on_latest": "4082",
+      "based_on_label": "Senin (2026)",
+      "top10_2d": [
+        "93",
+        "18",
+        "81",
+        "69",
+        "76",
+        "63",
+        "96",
+        "70",
+        "82",
+        "29"
+      ],
+      "bbfs5": "97680",
+      "cb_digit": "7",
+      "cb_grade": "A"
+    },
+    "chn": {
+      "based_on_count": 2545,
+      "based_on_latest": "6679",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "65",
+        "58",
+        "46",
+        "07",
+        "18",
+        "31",
+        "42",
+        "85",
+        "67",
+        "26"
+      ],
+      "bbfs5": "56148",
+      "cb_digit": "5",
+      "cb_grade": "C"
+    },
+    "jpn": {
+      "based_on_count": 2519,
+      "based_on_latest": "0214",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "21",
+        "27",
+        "58",
+        "06",
+        "85",
+        "02",
+        "61",
+        "57",
+        "26",
+        "93"
+      ],
+      "bbfs5": "58263",
+      "cb_digit": "5",
+      "cb_grade": "C"
+    },
+    "sgp": {
+      "based_on_count": 1753,
+      "based_on_latest": "6324",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "15",
+        "64",
+        "29",
+        "31",
+        "40",
+        "97",
+        "03",
+        "78",
+        "56",
+        "82"
+      ],
+      "bbfs5": "63720",
+      "cb_digit": "6",
+      "cb_grade": "C"
+    },
+    "twn": {
+      "based_on_count": 2902,
+      "based_on_latest": "7067",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "76",
+        "14",
+        "79",
+        "42",
+        "06",
+        "73",
+        "19",
+        "57",
+        "92",
+        "01"
+      ],
+      "bbfs5": "74693",
+      "cb_digit": "3",
+      "cb_grade": "B"
+    },
+    "hk_pools": {
+      "based_on_count": 3271,
+      "based_on_latest": "8486",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "50",
+        "91",
+        "59",
+        "55",
+        "41",
+        "25",
+        "53",
+        "79",
+        "80",
+        "62"
+      ],
+      "bbfs5": "59410",
+      "cb_digit": "4",
+      "cb_grade": "A"
+    },
+    "hk_lotto": {
+      "based_on_count": 822,
+      "based_on_latest": "5943",
+      "based_on_label": "Sabtu (2026)",
+      "top10_2d": [
+        "90",
+        "94",
+        "70",
+        "33",
+        "07",
+        "71",
+        "92",
+        "08",
+        "13",
+        "20"
+      ],
+      "bbfs5": "03192",
+      "cb_digit": "3",
+      "cb_grade": "C"
+    }
+  }
 }

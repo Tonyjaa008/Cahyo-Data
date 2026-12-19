@@ -1,13 +1,13 @@
 # Ringkasan Prediksi Heavy AI 2D (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-19 13:58:55 WIB`  
+> **Pembaruan Terakhir:** `2026-12-19 14:04:19 WIB`  
 > **Mesin:** `v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)`  
-> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`11.36%`** (Acak `10.00%`) | Exact+BB **`19.70%`** | Exact+±1 **`43.26%`** | Log-Loss **`4.6120`**
+> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`10.91%`** (Acak `10.00%`) | Exact+BB **`19.32%`** | Exact+±1 **`42.65%`** | Log-Loss **`4.6126`**
 
 | Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
 | **Sidney Pools** | `4082` (Senin (2026)) | 3272 | `76 · 93 · 61 · 18 · 26 · 81 · 70 · 63 · 92 · 29` | `61892` | 10.83% | 4.6174 |
-| **Sidney Lotto** | `8738` (Jumat (2026)) | 837 | `52 · 61 · 85 · 00 · 34 · 89 · 50 · 05 · 12 · 63` | `50169` | 13.33% | 4.6061 |
+| **Sidney Lotto** | `1176` (Sabtu (2026)) | 838 | `54 · 31 · 84 · 52 · 36 · 23 · 60 · 01 · 82 · 96` | `34651` | 8.33% | 4.6121 |
 | **Hongkong Lotto** | `8534` (Jumat (2026)) | 821 | `05 · 90 · 23 · 32 · 76 · 18 · 41 · 87 · 59 · 64` | `02938` | 14.17% | 4.6248 |
 | **Hongkong Pools** | `4391` (Jumat (2026)) | 3270 | `89 · 49 · 84 · 81 · 43 · 34 · 69 · 52 · 23 · 40` | `48931` | 13.33% | 4.6063 |
 | **Singapore** | `3060` (Kamis (2026)) | 1752 | `10 · 31 · 26 · 07 · 64 · 85 · 79 · 53 · 98 · 42` | `01239` | 9.17% | 4.6107 |

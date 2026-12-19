@@ -1,22 +1,23 @@
-# Ringkasan Prediksi Heavy AI 2D (11 Pasaran)
+# Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-20 00:13:42 WIB`  
-> **Mesin:** `v1.1 (PyTorch TCN-Transformer + LGBM + CatBoost + XGBoost + Matriks 7-1 | TempCal + Macau P1-P5)`  
-> **Rata-rata Walk-Forward OOS (120 periode):** Exact Top-10 **`10.68%`** (Acak `10.00%`) | Exact+BB **`18.94%`** | Exact+±1 **`41.36%`** | Log-Loss **`4.6128`**
+> **Pembaruan Terakhir:** `2026-12-20 06:02:57 WIB`  
+> **Mesin:** `v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)`  
+> **OOS 2D (120 periode):** Exact Top-10 **`10.15%`** (Acak `10.00%`) | Exact+BB **`18.26%`** | Log-Loss **`4.6131`**  
+> **OOS Colok Bebas (6 Pilar):** Precision@1 **`34.92%`** (Acak `34.39%`) | Grade-A **`36.58%`** | Brier **`0.2272`**
 
-| Pasaran | Result Terakhir (Acuan) | Periode | Top 10 Line 2D | BBFS 5D | Exact10 | Log-Loss |
-| :--- | :--- | :---: | :--- | :---: | :---: | :---: |
-| **Sidney Pools** | `4082` (Senin (2026)) | 3272 | `76 · 93 · 61 · 18 · 26 · 81 · 70 · 63 · 92 · 29` | `61892` | 10.83% | 4.6174 |
-| **Sidney Lotto** | `1176` (Sabtu (2026)) | 838 | `54 · 31 · 84 · 52 · 36 · 23 · 60 · 01 · 82 · 96` | `34651` | 8.33% | 4.6121 |
-| **Hongkong Lotto** | `5943` (Sabtu (2026)) | 822 | `90 · 25 · 61 · 37 · 05 · 70 · 92 · 08 · 83 · 17` | `02397` | 14.17% | 4.6280 |
-| **Hongkong Pools** | `8486` (Sabtu (2026)) | 3271 | `52 · 50 · 43 · 55 · 81 · 79 · 25 · 93 · 59 · 34` | `59324` | 13.33% | 4.6070 |
-| **Singapore** | `6324` (Sabtu (2026)) | 1753 | `24 · 91 · 15 · 38 · 09 · 60 · 53 · 87 · 42 · 76` | `91405` | 8.33% | 4.6211 |
-| **Toto Macau** | `1203` (Putaran 1 (20 Des 2026)) | 1075 | `98 · 57 · 32 · 64 · 05 · 26 · 73 · 81 · 49 · 10` | `27843` | 8.33% | 4.6189 |
-| **Cambodia** | `4561` (Sabtu (19-12-2026)) | 2902 | `09 · 83 · 48 · 89 · 08 · 49 · 81 · 59 · 38 · 07` | `89340` | 13.33% | 4.5938 |
-| **Taiwan** | `7067` (Sabtu (2026)) | 2902 | `76 · 79 · 14 · 67 · 73 · 56 · 42 · 75 · 97 · 01` | `76459` | 7.50% | 4.6054 |
-| **China** | `6679` (Sabtu (2026)) | 2545 | `22 · 67 · 02 · 51 · 28 · 31 · 15 · 07 · 62 · 56` | `21568` | 16.67% | 4.6030 |
-| **Japan** | `0214` (Sabtu (2026)) | 2519 | `21 · 06 · 27 · 58 · 85 · 90 · 02 · 61 · 26 · 18` | `28601` | 6.67% | 4.6070 |
-| **Bullseye** | `3508` (Sabtu (2026)) | 2895 | `91 · 80 · 45 · 94 · 16 · 48 · 83 · 71 · 59 · 25` | `48915` | 10.00% | 4.6266 |
+| Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Sidney Pools** | `4082` (Senin (2026)) | `93*18*81*69*76*63*96*70*82*29` | `97680` | `7` (Grade A, 5/6) | 9.2% / 41.7% |
+| **Sidney Lotto** | `1176` (Sabtu (2026)) | `31*54*63*76*01*40*12*85*56*23` | `61573` | `7` (Grade C, 3/6) | 12.5% / 40.8% |
+| **Hongkong Lotto** | `5943` (Sabtu (2026)) | `90*94*70*33*07*71*92*08*13*20` | `03192` | `3` (Grade C, 3/6) | 11.7% / 35.0% |
+| **Hongkong Pools** | `8486` (Sabtu (2026)) | `50*91*59*55*41*25*53*79*80*62` | `59410` | `4` (Grade A, 4/6) | 11.7% / 31.7% |
+| **Singapore** | `6324` (Sabtu (2026)) | `15*64*29*31*40*97*03*78*56*82` | `63720` | `6` (Grade C, 3/6) | 6.7% / 37.5% |
+| **Toto Macau** | `1203` (Putaran 1 (20 Des 2026)) | `26*72*94*37*68*05*80*53*49*18` | `23745` | `3` (Grade C, 3/6) | 10.8% / 25.8% |
+| **Cambodia** | `4561` (Sabtu (19-12-2026)) | `09*83*49*89*08*59*93*48*07*81` | `89034` | `6` (Grade C, 2/6) | 9.2% / 35.8% |
+| **Taiwan** | `7067` (Sabtu (2026)) | `76*14*79*42*06*73*19*57*92*01` | `74693` | `3` (Grade B, 4/6) | 9.2% / 30.0% |
+| **China** | `6679` (Sabtu (2026)) | `65*58*46*07*18*31*42*85*67*26` | `56148` | `5` (Grade C, 2/6) | 7.5% / 35.0% |
+| **Japan** | `0214` (Sabtu (2026)) | `21*27*58*06*85*02*61*57*26*93` | `58263` | `5` (Grade C, 2/6) | 9.2% / 36.7% |
+| **Bullseye** | `3508` (Sabtu (2026)) | `91*45*80*94*13*26*71*48*59*34` | `14973` | `1` (Grade A, 5/6) | 14.2% / 34.2% |
 
 ---
-*File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`. Tidak perlu menjalankan workflow manual untuk melihat prediksi terbaru.*
+*File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`.*

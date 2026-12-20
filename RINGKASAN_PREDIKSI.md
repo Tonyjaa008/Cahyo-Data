@@ -1,13 +1,13 @@
 # Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-20 13:18:42 WIB`  
+> **Pembaruan Terakhir:** `2026-12-20 13:58:16 WIB`  
 > **Mesin:** `v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)`  
-> **OOS 2D (120 periode):** Exact Top-10 **`10.23%`** (Acak `10.00%`) | Exact+BB **`18.79%`** | Log-Loss **`4.6160`**  
-> **OOS Colok Bebas (6 Pilar):** Precision@1 **`34.02%`** (Acak `34.39%`) | Grade-A **`35.99%`** | Brier **`0.2272`**
+> **OOS 2D (120 periode):** Exact Top-10 **`10.61%`** (Acak `10.00%`) | Exact+BB **`18.86%`** | Log-Loss **`4.6156`**  
+> **OOS Colok Bebas (6 Pilar):** Precision@1 **`33.64%`** (Acak `34.39%`) | Grade-A **`35.23%`** | Brier **`0.2271`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Sidney Pools** | `4082` (Senin (2026)) | `93*18*81*69*76*63*96*70*82*29` | `97680` | `7` (Grade A, 5/6) | 9.2% / 41.7% |
+| **Sidney Pools** | `5191` (Selasa (2026)) | `67*76*84*96*74*07*60*87*14*78` | `76908` | `7` (Grade A, 6/6) | 13.3% / 37.5% |
 | **Sidney Lotto** | `1176` (Sabtu (2026)) | `31*54*63*76*01*40*12*85*56*23` | `61573` | `7` (Grade C, 3/6) | 12.5% / 40.8% |
 | **Hongkong Lotto** | `5943` (Sabtu (2026)) | `90*94*70*33*07*71*92*08*13*20` | `03192` | `3` (Grade C, 3/6) | 11.7% / 35.0% |
 | **Hongkong Pools** | `8486` (Sabtu (2026)) | `50*91*59*55*41*25*53*79*80*62` | `59410` | `4` (Grade A, 4/6) | 11.7% / 31.7% |

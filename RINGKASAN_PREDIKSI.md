@@ -1,9 +1,9 @@
 # Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-20 14:09:02 WIB`  
+> **Pembaruan Terakhir:** `2026-12-20 15:58:52 WIB`  
 > **Mesin:** `v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)`  
-> **OOS 2D (120 periode):** Exact Top-10 **`10.38%`** (Acak `10.00%`) | Exact+BB **`18.56%`** | Log-Loss **`4.6159`**  
-> **OOS Colok Bebas (6 Pilar):** Precision@1 **`33.11%`** (Acak `34.39%`) | Grade-A **`33.13%`** | Brier **`0.2271`**
+> **OOS 2D (120 periode):** Exact Top-10 **`10.76%`** (Acak `10.00%`) | Exact+BB **`19.02%`** | Log-Loss **`4.6150`**  
+> **OOS Colok Bebas (6 Pilar):** Precision@1 **`33.11%`** (Acak `34.39%`) | Grade-A **`33.88%`** | Brier **`0.2272`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
@@ -15,7 +15,7 @@
 | **Toto Macau** | `4682` (Putaran 2 (20 Des 2026)) | `75*32*23*17*94*06*58*49*80*61` | `32457` | `3` (Grade C, 2/6) | 10.8% / 25.8% |
 | **Cambodia** | `9654` (Minggu (20-12-2026)) | `47*42*93*79*41*72*48*07*91*83` | `74938` | `7` (Grade B, 3/6) | 10.8% / 30.8% |
 | **Taiwan** | `7067` (Sabtu (2026)) | `76*14*79*42*06*73*19*57*92*01` | `74693` | `3` (Grade B, 4/6) | 9.2% / 30.0% |
-| **China** | `6679` (Sabtu (2026)) | `65*58*46*07*18*31*42*85*67*26` | `56148` | `5` (Grade C, 2/6) | 7.5% / 35.0% |
+| **China** | `5684` (Minggu (2026)) | `02*42*56*12*62*26*97*58*46*32` | `26047` | `7` (Grade C, 2/6) | 11.7% / 35.0% |
 | **Japan** | `0214` (Sabtu (2026)) | `21*27*58*06*85*02*61*57*26*93` | `58263` | `5` (Grade C, 2/6) | 9.2% / 36.7% |
 | **Bullseye** | `9299` (Minggu (2026)) | `71*43*80*93*34*17*41*08*29*56` | `31708` | `3` (Grade A, 4/6) | 13.3% / 29.2% |
 

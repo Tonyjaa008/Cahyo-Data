@@ -1,8 +1,8 @@
 {
   "last_macau_sig": "1086|5648|Putaran 6 (21 Des 2026)",
   "last_macau_sent_wib": "2026-12-21 23:10:51 WIB",
-  "last_daily_sent_wib": "2026-12-21 23:02:35 WIB",
-  "last_daily_date": "2026-12-20",
+  "last_daily_sent_wib": "2026-12-21 23:33:05 WIB",
+  "last_daily_date": "2026-12-21",
   "last_sent_preds": {
     "ttm": {
       "based_on_count": 1086,
@@ -195,44 +195,45 @@
     },
     "hk_pools": {
       "based_on_count": 3273,
-      "based_on_latest": "7611",
+      "based_on_latest": "6778",
       "based_on_label": "Senin (2026)",
       "top10_2d": [
+        "26",
+        "95",
+        "23",
+        "56",
         "81",
-        "07",
-        "05",
-        "31",
-        "79",
-        "87",
-        "18",
-        "53",
+        "78",
+        "25",
         "96",
-        "25"
+        "69",
+        "03"
       ],
-      "bbfs5": "17058",
-      "cb_digit": "1",
-      "cb_grade": "SKIP",
-      "cb_skip": true
+      "bbfs5": "56293",
+      "cb_digit": "9",
+      "cb_grade": "B",
+      "cb_skip": false
     },
     "hk_lotto": {
-      "based_on_count": 823,
-      "based_on_latest": "8759",
-      "based_on_label": "Minggu (2026)",
+      "based_on_count": 824,
+      "based_on_latest": "7872",
+      "based_on_label": "Senin (2026)",
       "top10_2d": [
+        "28",
         "19",
-        "71",
-        "98",
-        "82",
+        "94",
         "05",
-        "26",
-        "63",
-        "30",
-        "17",
-        "51"
+        "70",
+        "51",
+        "86",
+        "43",
+        "32",
+        "67"
       ],
-      "bbfs5": "10243",
-      "cb_digit": "1",
-      "cb_grade": "C"
+      "bbfs5": "12980",
+      "cb_digit": "2",
+      "cb_grade": "SKIP",
+      "cb_skip": true
     }
   }
 }

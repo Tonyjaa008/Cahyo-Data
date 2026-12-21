@@ -50,12 +50,6 @@ def save_json(path: str, data: dict):
 
 
 def get_daily_cycle_date(now_wib: datetime):
-    """
-    Jendela pengiriman harian: 23:30 WIB s/d 02:00 WIB (toleransi delay cron GitHub).
-    - Jam 23:30 - 23:59 -> cycle_date = tanggal hari ini.
-    - Jam 00:00 - 02:00 -> cycle_date = tanggal kemarin (tetap 1x kirim untuk siklus 23:30 tsb).
-    - Di luar jam itu -> None.
-    """
     hm = now_wib.hour * 60 + now_wib.minute
     if hm >= 23 * 60 + 30:
         return now_wib.strftime("%Y-%m-%d")
@@ -82,17 +76,9 @@ def next_macau_putaran_label(last_label: str) -> str:
 
 
 # =============================================================================
-# EVALUASI HASIL ANALISA SEBELUMNYA (2D + COLOK BEBAS + BBFS 4D/3D NON-KEMBAR)
+# EVALUASI HASIL ANALISA SEBELUMNYA (2D + CB AKTIF + BBFS 4D/3D NON-KEMBAR)
 # =============================================================================
 def evaluate_prev_prediction(prev_pred: dict, actual_4d: str) -> dict:
-    """
-    Menilai analisa sebelumnya terhadap angka keluaran aktual `actual_4d`:
-    - 2D: 2 digit belakang (`actual_4d[2:4]`) ada di `top10_2d`.
-    - Colok Bebas (CB): digit `cb_digit` muncul di salah satu dari 4 digit `actual_4d`.
-    - BBFS 4D: semua 4 digit `actual_4d` UNIK (tanpa kembar) DAN seluruhnya ada di `bbfs5`.
-    - BBFS 3D: jika bukan 4D, semua 3 digit belakang (`actual_4d[1:4]`) UNIK (tanpa kembar)
-      DAN seluruhnya ada di `bbfs5`. Angka kembar (misal 1335, 1377) TIDAK dihitung.
-    """
     actual_4d = str(actual_4d).strip()
     if len(actual_4d) != 4 or not actual_4d.isdigit():
         return {"valid": False}
@@ -104,15 +90,22 @@ def evaluate_prev_prediction(prev_pred: dict, actual_4d: str) -> dict:
     bbfs5 = str(prev_pred.get("bbfs5", "")).strip()
     cb_digit = str(prev_pred.get("cb_digit", "")).strip()
     cb_grade = str(prev_pred.get("cb_grade", "")).strip()
+    cb_skipped = bool(prev_pred.get("cb_skip", False)) or (cb_grade.upper() == "SKIP")
 
     # 1. Evaluasi 2D
     hit_2d = actual_2d in top10_2d
 
-    # 2. Evaluasi Colok Bebas (1 digit bebas di mana pun pada 4D)
-    cb_count = actual_4d.count(cb_digit) if (len(cb_digit) == 1 and cb_digit.isdigit()) else 0
-    hit_cb = cb_count > 0
+    # 2. Evaluasi Colok Bebas (hanya dihitung jika sebelumnya TIDAK SKIP)
+    if cb_skipped:
+        cb_count = 0
+        hit_cb = False
+        cb_evaluated = False
+    else:
+        cb_count = actual_4d.count(cb_digit) if (len(cb_digit) == 1 and cb_digit.isdigit()) else 0
+        hit_cb = cb_count > 0
+        cb_evaluated = (len(cb_digit) == 1 and cb_digit.isdigit())
 
-    # 3. Evaluasi BBFS 4D / 3D (Strict Non-Twin: dilarang angka kembar/berulang)
+    # 3. Evaluasi BBFS 4D / 3D (Strict Non-Kembar)
     bbfs_set = set(bbfs5)
     has_twin_4d = len(set(actual_4d)) < 4
     has_twin_3d = len(set(actual_3d)) < 3
@@ -148,6 +141,8 @@ def evaluate_prev_prediction(prev_pred: dict, actual_4d: str) -> dict:
         "actual_2d": actual_2d,
         "hit_2d": hit_2d,
         "hit_cb": hit_cb,
+        "cb_evaluated": cb_evaluated,
+        "cb_skipped": cb_skipped,
         "cb_digit": cb_digit,
         "cb_grade": cb_grade,
         "cb_count": cb_count,
@@ -189,7 +184,22 @@ def build_pred_snapshot(entry: dict) -> dict:
         "bbfs5": str(entry.get("bbfs5", "")),
         "cb_digit": str(cb.get("digit", "")),
         "cb_grade": str(cb.get("grade", "")),
+        "cb_skip": bool(cb.get("skip", False)),
     }
+
+
+def format_cb_display_line(cb: dict, prefix: str = "└ CB: ") -> str:
+    if not cb:
+        return f"{prefix}⏸ SKIP"
+    if cb.get("skip") or str(cb.get("grade", "")).upper() == "SKIP":
+        reason = html.escape(str(cb.get("skip_reason", "Sinyal datar")))
+        return f"{prefix}⏸ SKIP ({reason})"
+    cb_d = html.escape(str(cb.get("digit", "-")))
+    cb_g = html.escape(str(cb.get("grade", "-")))
+    cb_p = cb.get("prob_pct", 0.0)
+    cb_c = cb.get("consensus", 0)
+    cb_tot = cb.get("pillars_total", 4)
+    return f"{prefix}<code>{cb_d}</code> (Grade {cb_g} • {cb_p:.1f}% • {cb_c}/{cb_tot} pilar)"
 
 
 def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets: dict, now_wib: datetime) -> str:
@@ -199,7 +209,8 @@ def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets:
     eval_rows = []
     tot_eval = 0
     tot_2d = 0
-    tot_cb = 0
+    tot_cb_eval = 0
+    tot_cb_hit = 0
     tot_bbfs4 = 0
     tot_bbfs3 = 0
 
@@ -215,7 +226,9 @@ def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets:
             if ev.get("valid"):
                 tot_eval += 1
                 tot_2d += int(ev["hit_2d"])
-                tot_cb += int(ev["hit_cb"])
+                if ev.get("cb_evaluated"):
+                    tot_cb_eval += 1
+                    tot_cb_hit += int(ev["hit_cb"])
                 tot_bbfs4 += int(ev["hit_bbfs_4d"])
                 tot_bbfs3 += int(ev["hit_bbfs_3d"])
         eval_rows.append((m_id, name, sched, entry, status, ev))
@@ -223,15 +236,16 @@ def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets:
     lines = [
         "📊 <b>ANALISA HARIAN HEAVY AI (10 PASARAN)</b>",
         f"🕒 <i>{now_wib.strftime('%d-%m-%Y %H:%M WIB')}</i>",
-        "<i>(Tap angka 2D / BBFS / CB untuk langsung salin)</i>",
+        "<i>(Tap angka 2D / BBFS / CB aktif untuk langsung salin)</i>",
     ]
 
     if tot_eval > 0:
         bbfs_tot = tot_bbfs4 + tot_bbfs3
         bbfs_detail = f"{tot_bbfs4}x 4D, {tot_bbfs3}x 3D" if bbfs_tot > 0 else "0"
+        cb_rekap = f"{tot_cb_hit}/{tot_cb_eval}" if tot_cb_eval > 0 else "SKIP semua"
         lines.append(
             f"📋 <b>Rekap Analisa Sebelumnya ({tot_eval} pasaran):</b>\n"
-            f"• 2D: <b>{tot_2d}/{tot_eval}</b> | CB: <b>{tot_cb}/{tot_eval}</b> | BBFS (Non-Kembar): <b>{bbfs_detail}</b>"
+            f"• 2D: <b>{tot_2d}/{tot_eval}</b> | CB Aktif: <b>{cb_rekap}</b> | BBFS (Non-Kembar): <b>{bbfs_detail}</b>"
         )
 
     lines.append("━━━━━━━━━━━━━━━━━━━━")
@@ -241,12 +255,7 @@ def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets:
         last_lbl = html.escape(str(entry.get("based_on_label", "-")))
         top10 = "*".join(entry.get("top10_2d", []))
         bbfs5 = html.escape(str(entry.get("bbfs5", "-")))
-
         cb = entry.get("colok_bebas", {}) or {}
-        cb_d = html.escape(str(cb.get("digit", "-")))
-        cb_g = html.escape(str(cb.get("grade", "-")))
-        cb_p = cb.get("prob_pct", 0.0)
-        cb_c = cb.get("consensus", 0)
 
         if status == "ok" and ev and ev.get("valid"):
             eval_line = f"├ Eval ({ev['actual_4d']}): {ev['summary_text']}\n"
@@ -261,14 +270,14 @@ def format_daily_message(pred_payload: dict, prev_preds_map: dict, data_markets:
             f"{eval_line}"
             f"├ 2D: <code>{html.escape(top10)}</code>\n"
             f"├ BBFS: <code>{bbfs5}</code>\n"
-            f"└ CB: <code>{cb_d}</code> (Grade {cb_g} • {cb_p:.1f}% • {cb_c}/6 pilar)"
+            f"{format_cb_display_line(cb, prefix='└ CB: ')}"
         )
 
     lines.extend([
         "",
         "━━━━━━━━━━━━━━━━━━━━",
         f"⚙️ <i>Update AI: {updated}</i>",
-        "<i>BBFS 4D/3D hanya dihitung jika result tanpa angka kembar.</i>",
+        "<i>2D murni terpisah dari CB. BBFS 4D/3D hanya dihitung tanpa angka kembar.</i>",
     ])
     return "\n".join(lines)
 
@@ -284,21 +293,17 @@ def format_macau_message(entry: dict, prev_pred: dict, data_markets: dict, now_w
     bm = entry.get("backtest_ensemble", {})
     bc = entry.get("backtest_cb", {})
     cnt = entry.get("based_on_count", 0)
-
     cb = entry.get("colok_bebas", {}) or {}
-    cb_d = html.escape(str(cb.get("digit", "-")))
-    cb_g = html.escape(str(cb.get("grade", "-")))
-    cb_p = cb.get("prob_pct", 0.0)
-    cb_c = cb.get("consensus", 0)
 
     actual_4d, status = resolve_actual_draw_for_prev("ttm", prev_pred, entry, data_markets)
     if status == "ok" and actual_4d:
         ev = evaluate_prev_prediction(prev_pred, actual_4d)
-        prev_cb_lbl = f"CB={prev_pred.get('cb_digit', '-')}, BBFS={prev_pred.get('bbfs5', '-')}"
+        prev_cb_txt = "SKIP" if ev.get("cb_skipped") else prev_pred.get("cb_digit", "-")
+        prev_lbl = f"CB={prev_cb_txt}, BBFS={prev_pred.get('bbfs5', '-')}"
         eval_block = (
             f"📋 <b>Evaluasi Putaran Sebelumnya (Result {actual_4d}):</b>\n"
             f"   {ev['summary_text']}\n"
-            f"   <i>(Acuan lalu: {html.escape(prev_cb_lbl)})</i>\n"
+            f"   <i>(Acuan lalu: {html.escape(prev_lbl)})</i>\n"
         )
     elif status == "belum_keluar":
         eval_block = "📋 <b>Evaluasi:</b> ⏸ Belum ada putaran baru sejak pengiriman terakhir.\n"
@@ -318,7 +323,7 @@ def format_macau_message(entry: dict, prev_pred: dict, data_markets: dict, now_w
         f"<code>{html.escape(top10)}</code>",
         "",
         f"🎲 <b>BBFS 5D:</b> <code>{bbfs5}</code>",
-        f"🎯 <b>Colok Bebas (1 Digit):</b> <code>{cb_d}</code> (Grade {cb_g} • {cb_p:.1f}% • {cb_c}/6 pilar)",
+        format_cb_display_line(cb, prefix="🎯 <b>Colok Bebas (4-Pos):</b> "),
         f"🧭 <b>Kepala / Ekor:</b> {html.escape(kep4)} / {html.escape(ek4)}",
         f"📈 <b>OOS 2D / CB:</b> {bm.get('top10_hit_rate', 0.0):.1f}% / {bc.get('precision_at_1', 0.0):.1f}%",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -377,9 +382,9 @@ def parse_chat_ids(raw_ids: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Telegram Notifier v2.0 (2D + Colok Bebas + Evaluasi Otomatis)")
+    parser = argparse.ArgumentParser(description="Telegram Notifier v2.1 (Isolated 2D + CB Auto-SKIP + Evaluasi)")
     parser.add_argument("--pred", default="predictions.json", help="Path ke predictions.json")
-    parser.add_argument("--data", default="data.json", help="Path ke data.json (untuk verifikasi urutan result)")
+    parser.add_argument("--data", default="data.json", help="Path ke data.json")
     parser.add_argument("--state", default="telegram_state.json", help="Path ke telegram_state.json")
     parser.add_argument("--force-daily", action="store_true", help="Paksa kirim rekap 10 pasaran harian sekarang")
     parser.add_argument("--force-macau", action="store_true", help="Paksa kirim analisa Toto Macau sekarang")
@@ -412,9 +417,7 @@ def main():
     now_wib = datetime.now(WIB)
     state_changed = False
 
-    # =========================================================================
-    # 1. TOTO MACAU (6 PUTARAN/HARI): Kirim otomatis setiap ada putaran baru
-    # =========================================================================
+    # 1. TOTO MACAU (6 PUTARAN/HARI)
     ttm_entry = pred_payload.get("markets", {}).get("ttm")
     if ttm_entry:
         ttm_sig = (
@@ -440,9 +443,7 @@ def main():
         else:
             print(f"[LEWATI] Toto Macau belum ada putaran baru ({ttm_entry.get('based_on_latest')}).")
 
-    # =========================================================================
-    # 2. REKAP HARIAN 10 PASARAN: 1x per hari pada >= 23:30 WIB
-    # =========================================================================
+    # 2. REKAP HARIAN 10 PASARAN (23:30 WIB)
     cycle_date = get_daily_cycle_date(now_wib)
     last_daily_date = state.get("last_daily_date", "")
 

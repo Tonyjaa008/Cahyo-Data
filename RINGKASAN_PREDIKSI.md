@@ -1,23 +1,23 @@
-# Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)
+# Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-21 22:49:39 WIB`  
-> **Mesin:** `v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)`  
-> **OOS 2D (120 periode):** Exact Top-10 **`10.23%`** (Acak `10.00%`) | Exact+BB **`18.41%`** | Log-Loss **`4.6125`**  
-> **OOS Colok Bebas (6 Pilar):** Precision@1 **`35.00%`** (Acak `34.39%`) | Grade-A **`32.24%`** | Brier **`0.2271`**
+> **Pembaruan Terakhir:** `2026-12-21 23:02:17 WIB`  
+> **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
+> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.68%`** (Acak `10.00%`) | Exact+BB **`19.24%`** | Log-Loss **`4.6150`**  
+> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`35.23%`** (Acak `34.39%`) | Grade-A **`28.91%`**
 
-| Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |
+| Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Sidney Pools** | `3265` (Rabu (2026)) | `91*19*93*16*09*81*70*07*95*69` | `97160` | `7` (Grade A, 4/6) | 11.7% / 35.0% |
-| **Sidney Lotto** | `9878` (Senin (2026)) | `76*46*71*72*25*40*56*31*13*65` | `65712` | `5` (Grade B, 3/6) | 6.7% / 40.8% |
-| **Hongkong Lotto** | `8759` (Minggu (2026)) | `19*71*98*82*05*26*63*30*17*51` | `10243` | `1` (Grade C, 2/6) | 9.2% / 33.3% |
-| **Hongkong Pools** | `7611` (Senin (2026)) | `01*07*81*05*91*19*87*71*35*18` | `17095` | `9` (Grade C, 2/6) | 12.5% / 31.7% |
-| **Singapore** | `1431` (Senin (2026)) | `27*75*86*64*18*92*59*03*31*40` | `72843` | `7` (Grade B, 4/6) | 5.0% / 36.7% |
-| **Toto Macau** | `2099` (Putaran 5 (21 Des 2026)) | `24*42*57*82*26*68*95*79*81*37` | `24958` | `9` (Grade B, 5/6) | 9.2% / 29.2% |
-| **Cambodia** | `4301` (Senin (2026)) | `49*43*09*53*48*39*93*46*52*59` | `94370` | `9` (Grade A, 5/6) | 10.8% / 37.5% |
-| **Taiwan** | `2126` (Senin (2026)) | `46*42*41*50*75*14*36*43*65*58` | `43567` | `3` (Grade B, 3/6) | 12.5% / 35.0% |
-| **China** | `1855` (Senin (2026)) | `07*01*08*06*68*16*97*67*18*76` | `60718` | `6` (Grade A, 6/6) | 10.8% / 36.7% |
-| **Japan** | `5703` (Senin (2026)) | `65*35*86*72*58*06*15*31*28*63` | `58360` | `0` (Grade C, 1/6) | 12.5% / 37.5% |
-| **Bullseye** | `1832` (Senin (2026)) | `73*82*16*04*37*59*80*93*68*71` | `70638` | `7` (Grade B, 4/6) | 11.7% / 31.7% |
+| **Sidney Pools** | `3265` (Rabu (2026)) | `19*91*96*16*09*93*70*07*61*69` | `91607` | ⏸ SKIP (cand `9`) | 13.3% / 46.7% |
+| **Sidney Lotto** | `9878` (Senin (2026)) | `76*46*72*70*21*56*42*75*40*96` | `62745` | ⏸ SKIP (cand `7`) | 12.5% / 33.3% |
+| **Hongkong Lotto** | `8759` (Minggu (2026)) | `19*71*12*05*98*26*80*37*63*51` | `19072` | ⏸ SKIP (cand `3`) | 10.8% / 31.7% |
+| **Hongkong Pools** | `7611` (Senin (2026)) | `81*07*05*31*79*87*18*53*96*25` | `17058` | ⏸ SKIP (cand `1`) | 11.7% / 39.2% |
+| **Singapore** | `1431` (Senin (2026)) | `27*75*86*64*18*92*59*31*03*40` | `27859` | `7` (Grade A, 4/4) | 7.5% / 37.5% |
+| **Toto Macau** | `2099` (Putaran 5 (21 Des 2026)) | `26*82*64*57*38*95*49*70*01*13` | `28654` | `2` (Grade B, 2/4) | 9.2% / 38.3% |
+| **Cambodia** | `4301` (Senin (2026)) | `49*43*39*48*93*09*46*96*38*59` | `94386` | `6` (Grade A, 3/4) | 10.8% / 35.0% |
+| **Taiwan** | `2126` (Senin (2026)) | `46*42*45*76*53*41*50*65*36*73` | `45673` | ⏸ SKIP (cand `3`) | 8.3% / 26.7% |
+| **China** | `1855` (Senin (2026)) | `01*07*68*04*06*67*31*98*76*64` | `60174` | ⏸ SKIP (cand `4`) | 13.3% / 25.8% |
+| **Japan** | `5703` (Senin (2026)) | `65*35*16*85*32*06*58*71*80*12` | `56813` | ⏸ SKIP (cand `3`) | 8.3% / 42.5% |
+| **Bullseye** | `1832` (Senin (2026)) | `83*80*36*52*19*71*04*85*63*27` | `38562` | ⏸ SKIP (cand `7`) | 11.7% / 30.8% |
 
 ---
-*File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`.*
+*Mesin 2D dan mesin Colok Bebas 4-Posisi berjalan terpisah total. Colok Bebas otomatis menampilkan `SKIP` jika OOS < 35% atau sinyal datar.*

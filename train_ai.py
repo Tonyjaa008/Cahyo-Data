@@ -13,7 +13,7 @@ from scipy.optimize import minimize
 
 warnings.filterwarnings("ignore")
 
-AI_ENGINE_VERSION = "v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)"
+AI_ENGINE_VERSION = "v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)"
 WIB = timezone(timedelta(hours=7))
 
 # Heavy ML backends (terpasang penuh di GitHub Actions workflow)
@@ -57,6 +57,8 @@ MARKET_LABELS = {
     "jpn": "Japan",
     "bls": "Bullseye",
 }
+
+CB_PRIOR = 1.0 - (0.9 ** 4)  # 0.3439
 
 # =============================================================================
 # 1. MAPPING & UTILITY HELPERS
@@ -147,7 +149,6 @@ def parse_market_draws(raw_list, m_id: str = ""):
     kep_arr = np.array([r[2] for r in rows], dtype=np.int64)
     ek_arr = np.array([r[3] for r in rows], dtype=np.int64)
 
-    # Presence matrix (T, 10) untuk Colok Bebas: 1 jika digit d muncul di mana pun pada 4D
     cb_present = np.zeros((T, 10), dtype=np.int64)
     for t in range(T):
         cb_present[t, as_arr[t]] = 1
@@ -272,9 +273,13 @@ def combine_positional_and_aux(
 
 
 # =============================================================================
-# 2. STRICTLY CAUSAL FEATURE ENGINEERING (154 FITUR: 2D + COLOK BEBAS + 6 SLOT)
+# 2. BAGIAN A — MESIN 2D MURNI (100% TERISOLASI DARI COLOK BEBAS, 134 FITUR)
 # =============================================================================
-def build_causal_features(data: dict):
+def build_causal_features_2d(data: dict):
+    """
+    Matriks fitur kausal khusus 2D: (T + 1, 134) — 100% murni seperti v1.1
+    (ditambah pelurusan 6 putaran khusus Macau), ZERO kontaminasi fitur Colok Bebas.
+    """
     T = data["count"]
     is_macau = data["is_macau"]
     as_d = data["as"]
@@ -284,9 +289,8 @@ def build_causal_features(data: dict):
     n2d = data["n2d"]
     dow = data["dow"]
     slot = data["slot"]
-    cb_pres = data["cb_present"]
 
-    D = 154
+    D = 134
     X = np.zeros((T + 1, D), dtype=np.float32)
 
     ewma_k_fast = np.full(10, 0.1, dtype=np.float64)
@@ -295,9 +299,6 @@ def build_causal_features(data: dict):
     ewma_e_mid = np.full(10, 0.1, dtype=np.float64)
     gap_k = np.full(10, 10.0, dtype=np.float64)
     gap_e = np.full(10, 10.0, dtype=np.float64)
-
-    ewma_cb_fast = np.full(10, 0.3439, dtype=np.float64)
-    gap_cb = np.full(10, 2.5, dtype=np.float64)
 
     for t in range(T + 1):
         col = 0
@@ -368,7 +369,6 @@ def build_causal_features(data: dict):
         X[t, col + 1] = math.cos(angle)
         col += 2
 
-        # Siklus 6 Putaran (Macau) & lag periodik (6/12 untuk Macau, 7/14 untuk harian)
         target_slot = int(slot[t]) if t < T else (((int(slot[T - 1]) + 1) % 6) if (is_macau and T > 0) else 0)
         s_angle = 2.0 * math.pi * target_slot / 6.0
         X[t, col] = math.sin(s_angle) if is_macau else 0.0
@@ -386,13 +386,6 @@ def build_causal_features(data: dict):
             X[t, col + 5] = k2
             X[t, col + 6] = e2
             X[t, col + 7] = (k2 + e2) % 10
-        col += 8
-
-        # 20 fitur khusus Colok Bebas (kehadiran di 4D)
-        X[t, col : col + 10] = ewma_cb_fast
-        col += 10
-        X[t, col : col + 10] = np.log1p(gap_cb)
-        col += 10
 
         if t < T:
             kt, et = int(kep_d[t]), int(ek_d[t])
@@ -409,10 +402,6 @@ def build_causal_features(data: dict):
             gap_e += 1.0
             gap_e[et] = 0.0
 
-            pres_t = cb_pres[t].astype(np.float64)
-            ewma_cb_fast = 0.88 * ewma_cb_fast + 0.12 * pres_t
-            gap_cb = np.where(cb_pres[t] == 1, 0.0, gap_cb + 1.0)
-
     prev_kep = np.roll(kep_d, 1)
     prev_ek = np.roll(ek_d, 1)
     prev_kep[0] = kep_d[0]
@@ -428,19 +417,15 @@ def build_causal_features(data: dict):
         "delta_k": (kep_d - prev_kep) % 10,
         "delta_e": (ek_d - prev_ek) % 10,
         "n2d": n2d.copy(),
-        "cb": cb_pres.copy(),
     }
     return X, y_dict
 
 
-# =============================================================================
-# 3. MODEL FAMILY 1-3: LIGHTGBM, CATBOOST, XGBOOST (2D)
-# =============================================================================
-def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
+def fit_predict_lgbm_2d(X_tr, y_tr, X_te, seed=42):
     n_te = X_te.shape[0]
     is_small = len(X_tr) < 850
     if lgb is None:
-        return _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", seed=seed)
+        return _fit_predict_hgb_2d(X_tr, y_tr, X_te, mode="minmax", seed=seed)
 
     def _fit10(y_vec, n_est=70):
         uniq = np.unique(y_vec)
@@ -474,11 +459,11 @@ def fit_predict_lgbm(X_tr, y_tr, X_te, seed=42):
     return combine_positional_and_aux(pk, pe, p_min=pmin, p_max=pmax, shrink_alpha=(0.35 if is_small else 0.28))
 
 
-def fit_predict_catboost(X_tr, y_tr, X_te, seed=42):
+def fit_predict_catboost_2d(X_tr, y_tr, X_te, seed=42):
     n_te = X_te.shape[0]
     is_small = len(X_tr) < 850
     if CatBoostClassifier is None:
-        return _fit_predict_hgb(X_tr, y_tr, X_te, mode="sumdiff", seed=seed + 101)
+        return _fit_predict_hgb_2d(X_tr, y_tr, X_te, mode="sumdiff", seed=seed + 101)
 
     def _fit10(y_vec, iters=90):
         uniq = np.unique(y_vec)
@@ -504,11 +489,11 @@ def fit_predict_catboost(X_tr, y_tr, X_te, seed=42):
     return combine_positional_and_aux(pk, pe, p_sum10=psum, p_diff10=pdiff, shrink_alpha=(0.35 if is_small else 0.28))
 
 
-def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
+def fit_predict_xgboost_2d(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
     n_te = X_te.shape[0]
     is_small = len(X_tr) < 850
     if xgb is None:
-        return _fit_predict_hgb(
+        return _fit_predict_hgb_2d(
             X_tr, y_tr, X_te, mode="delta", prev_kep=prev_kep_te, prev_ek=prev_ek_te, seed=seed + 202
         )
 
@@ -548,7 +533,7 @@ def fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=42):
     )
 
 
-def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=None, seed=42):
+def _fit_predict_hgb_2d(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=None, seed=42):
     n_te = X_te.shape[0]
 
     def _fit10(y_vec, max_iter=12):
@@ -577,96 +562,7 @@ def _fit_predict_hgb(X_tr, y_tr, X_te, mode="minmax", prev_kep=None, prev_ek=Non
     )
 
 
-# =============================================================================
-# 4. COLOK BEBAS (CB) MULTI-LABEL GBDT ENSEMBLE (LGBM + CATBOOST + XGBOOST)
-# =============================================================================
-def fit_predict_cb_gbdt(X_tr, y_cb_tr, X_te, seed=42):
-    """Pilar 5 Colok Bebas: 10 binary heads (0..9) dengan LGBM + XGBoost + CatBoost."""
-    n_te = X_te.shape[0]
-    is_small = len(X_tr) < 850
-    probs_out = np.full((n_te, 10), 0.3439, dtype=np.float64)
-
-    for d in range(10):
-        yd = y_cb_tr[:, d]
-        if len(np.unique(yd)) < 2:
-            probs_out[:, d] = float(np.mean(yd))
-            continue
-
-        preds_d = []
-        if lgb is not None:
-            clf_l = lgb.LGBMClassifier(
-                objective="binary",
-                n_estimators=(45 if is_small else 60),
-                learning_rate=0.04,
-                num_leaves=(7 if is_small else 9),
-                min_child_samples=max(18, len(yd) // 45),
-                subsample=0.75,
-                subsample_freq=1,
-                colsample_bytree=0.65,
-                reg_alpha=1.5,
-                reg_lambda=8.0,
-                random_state=seed + d,
-                n_jobs=-1,
-                verbose=-1,
-            )
-            clf_l.fit(X_tr, yd)
-            preds_d.append(clf_l.predict_proba(X_te)[:, 1])
-
-        if xgb is not None:
-            clf_x = xgb.XGBClassifier(
-                objective="binary:logistic",
-                n_estimators=(45 if is_small else 60),
-                learning_rate=0.04,
-                max_depth=(2 if is_small else 3),
-                min_child_weight=8.0,
-                subsample=0.75,
-                colsample_bytree=0.65,
-                reg_alpha=1.5,
-                reg_lambda=8.0,
-                tree_method="hist",
-                eval_metric="logloss",
-                random_state=seed + 100 + d,
-                n_jobs=-1,
-                verbosity=0,
-            )
-            clf_x.fit(X_tr, yd)
-            preds_d.append(clf_x.predict_proba(X_te)[:, 1])
-
-        if CatBoostClassifier is not None:
-            clf_c = CatBoostClassifier(
-                loss_function="Logloss",
-                iterations=(55 if is_small else 75),
-                learning_rate=0.05,
-                depth=3,
-                l2_leaf_reg=10.0,
-                random_seed=seed + 200 + d,
-                thread_count=-1,
-                verbose=False,
-            )
-            clf_c.fit(X_tr, yd)
-            preds_d.append(clf_c.predict_proba(X_te)[:, 1])
-
-        if not preds_d:
-            clf_h = HistGradientBoostingClassifier(
-                max_iter=15,
-                learning_rate=0.08,
-                max_leaf_nodes=8,
-                max_bins=64,
-                l2_regularization=8.0,
-                random_state=seed + d,
-            )
-            clf_h.fit(X_tr, yd)
-            preds_d.append(clf_h.predict_proba(X_te)[:, 1])
-
-        p_mean = np.mean(preds_d, axis=0)
-        probs_out[:, d] = 0.72 * np.clip(p_mean, 0.02, 0.98) + 0.28 * 0.3439
-
-    return probs_out
-
-
-# =============================================================================
-# 5. MODEL FAMILY 4 (2D) & PILAR 6 (CB): PYTORCH HYBRID TCN-TRANSFORMER-BIGRU
-# =============================================================================
+# --- PyTorch Dedicated 2D Model (100% terpisah, ZERO head_cb) ---
 def build_geometry_soft_targets_table():
     mat = np.zeros((100, 100), dtype=np.float32)
     for y in range(100):
@@ -689,7 +585,7 @@ GEO_SOFT_TABLE = build_geometry_soft_targets_table()
 
 
 if torch is not None:
-    class HybridTCNTransformer(nn.Module):
+    class HybridTCNTransformer2D(nn.Module):
         def __init__(self, seq_len=20, d_model=36):
             super().__init__()
             self.emb_as = nn.Embedding(10, 4)
@@ -723,7 +619,6 @@ if torch is not None:
             self.head_2d = nn.Linear(d_model * 2, 100)
             self.head_kep = nn.Linear(d_model * 2, 10)
             self.head_ek = nn.Linear(d_model * 2, 10)
-            self.head_cb = nn.Linear(d_model * 2, 10)
 
         def forward(self, x_seq):
             e = torch.cat(
@@ -747,7 +642,7 @@ if torch is not None:
             h_gru, _ = self.gru(h_tr)
             feat = torch.cat([h_gru[:, -1, :], h_tr.mean(dim=1)], dim=-1)
             feat = self.drop(self.out_norm(feat))
-            return self.head_2d(feat), self.head_kep(feat), self.head_ek(feat), self.head_cb(feat)
+            return self.head_2d(feat), self.head_kep(feat), self.head_ek(feat)
 
 
 def build_sequence_dataset(data: dict, seq_len: int = 20):
@@ -762,7 +657,7 @@ def build_sequence_dataset(data: dict, seq_len: int = 20):
     return S
 
 
-def fit_predict_pytorch_warm(
+def fit_predict_pytorch_2d_warm(
     S_all,
     y_dict,
     train_end: int,
@@ -774,11 +669,7 @@ def fit_predict_pytorch_warm(
 ):
     n_te = len(pred_indices)
     if torch is None or train_end < seq_len + 40:
-        return (
-            np.full((n_te, 100), 0.01, dtype=np.float64),
-            np.full((n_te, 10), 0.3439, dtype=np.float64),
-            model,
-        )
+        return np.full((n_te, 100), 0.01, dtype=np.float64), model
 
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -789,11 +680,10 @@ def fit_predict_pytorch_warm(
     y_soft_2d = torch.tensor(GEO_SOFT_TABLE[y2d_tr], dtype=torch.float32)
     yk_tr = torch.tensor(y_dict["kep"][start_idx:train_end], dtype=torch.long)
     ye_tr = torch.tensor(y_dict["ek"][start_idx:train_end], dtype=torch.long)
-    ycb_tr = torch.tensor(y_dict["cb"][start_idx:train_end], dtype=torch.float32)
 
     is_fresh = model is None
     if is_fresh:
-        model = HybridTCNTransformer(seq_len=seq_len, d_model=36)
+        model = HybridTCNTransformer2D(seq_len=seq_len, d_model=36)
 
     lr = 2.6e-3 if is_fresh else 1.0e-3
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3.5e-2)
@@ -807,13 +697,11 @@ def fit_predict_pytorch_warm(
         for i in range(0, n_samples, batch_size):
             b_idx = perm[i : i + batch_size]
             optimizer.zero_grad()
-            l2d, lk, le, lcb = model(X_tr[b_idx])
+            l2d, lk, le = model(X_tr[b_idx])
             loss_2d = -(y_soft_2d[b_idx] * F.log_softmax(l2d, dim=-1)).sum(dim=-1).mean()
             loss_k = F.cross_entropy(lk, yk_tr[b_idx], label_smoothing=0.12)
             loss_e = F.cross_entropy(le, ye_tr[b_idx], label_smoothing=0.12)
-            ycb_s = ycb_tr[b_idx] * 0.94 + 0.03
-            loss_cb = F.binary_cross_entropy_with_logits(lcb, ycb_s)
-            loss = 0.42 * loss_2d + 0.20 * loss_k + 0.20 * loss_e + 0.18 * loss_cb
+            loss = 0.50 * loss_2d + 0.25 * loss_k + 0.25 * loss_e
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
@@ -822,25 +710,19 @@ def fit_predict_pytorch_warm(
     model.eval()
     X_te = torch.tensor(S_all[pred_indices], dtype=torch.long)
     with torch.no_grad():
-        l2d, lk, le, lcb = model(X_te)
+        l2d, lk, le = model(X_te)
         p2d = F.softmax(l2d, dim=-1).numpy().astype(np.float64)
         pk = F.softmax(lk, dim=-1).numpy().astype(np.float64)
         pe = F.softmax(le, dim=-1).numpy().astype(np.float64)
-        pcb = torch.sigmoid(lcb).numpy().astype(np.float64)
 
     prod = (pk[:, :, None] * pe[:, None, :]).reshape(n_te, 100)
     prod /= prod.sum(axis=1, keepdims=True)
     blended = 0.50 * p2d + 0.50 * prod
     blended = 0.72 * blended + 0.28 * 0.01
     blended /= blended.sum(axis=1, keepdims=True)
-
-    pcb = 0.75 * np.clip(pcb, 0.02, 0.98) + 0.25 * 0.3439
-    return blended, pcb, model
+    return blended, model
 
 
-# =============================================================================
-# 6. MODEL FAMILY 5 (2D): MATRIKS 7-1 (LOGIKA MAS CAHYO) + JOINT MARKOV
-# =============================================================================
 def _scan_matrix_7to1_single(seq: np.ndarray, t: int) -> np.ndarray:
     scores = np.full(10, 0.5, dtype=np.float64)
     if t < 12:
@@ -874,7 +756,7 @@ def _scan_matrix_7to1_single(seq: np.ndarray, t: int) -> np.ndarray:
     return shrink_prob(scores, alpha=0.25)
 
 
-def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.ndarray:
+def predict_matriks_markov_2d(data: dict, pred_indices: np.ndarray) -> np.ndarray:
     kep = data["kep"]
     ek = data["ek"]
     n2d = data["n2d"]
@@ -950,314 +832,7 @@ def predict_matriks_markov_bayes(data: dict, pred_indices: np.ndarray) -> np.nda
     return out
 
 
-# =============================================================================
-# 7. MESIN COLOK BEBAS (CB) 6-PILAR ORTOGONAL (1 DIGIT BEBAS 0-9 DI 4D)
-# =============================================================================
-CB_PILLAR_NAMES = ["ctw", "hazard", "graph", "spectral", "gbdt_cb", "pytorch_cb"]
-CB_PRIOR = 1.0 - (0.9 ** 4)  # 0.3439
-
-
-def _cb_pilar_ctw_single(cb_pres: np.ndarray, t: int, max_depth: int = 5) -> np.ndarray:
-    """Pilar 1 (Information Theory): Context Tree Weighting (CTW) Krichevsky-Trofimov."""
-    out = np.full(10, CB_PRIOR, dtype=np.float64)
-    if t < 30:
-        return out
-    sub = cb_pres[max(0, t - 1000) : t]
-    L = len(sub)
-
-    for d in range(10):
-        seq = sub[:, d]
-        depth_probs = []
-        depth_weights = []
-        for k in range(max_depth + 1):
-            if L <= k + 2:
-                break
-            if k == 0:
-                c1 = float(np.sum(seq))
-                c0 = float(L - c1)
-            else:
-                ctx = seq[-k:]
-                n_w = L - k
-                m = np.ones(n_w, dtype=bool)
-                for j in range(k):
-                    m &= (seq[j : j + n_w] == ctx[j])
-                m[-1] = False
-                hits = np.flatnonzero(m)
-                if len(hits) == 0:
-                    continue
-                nxt = seq[hits + k]
-                c1 = float(np.sum(nxt))
-                c0 = float(len(nxt) - c1)
-            p_kt = (c1 + 0.5 * CB_PRIOR * 4.0) / (c1 + c0 + 2.0)
-            n_eff = c1 + c0
-            w_k = (n_eff / (n_eff + 8.0)) * (0.55 + 0.25 * k)
-            depth_probs.append(p_kt)
-            depth_weights.append(w_k)
-
-        if depth_weights:
-            w_arr = np.array(depth_weights, dtype=np.float64)
-            w_arr /= w_arr.sum()
-            out[d] = float(np.dot(w_arr, depth_probs))
-    return np.clip(out, 0.05, 0.90)
-
-
-def _cb_pilar_hazard_single(cb_pres: np.ndarray, t: int, max_gap: int = 12) -> np.ndarray:
-    """Pilar 2 (Survival Analysis): Empirical Hazard Rate h_d(g) dengan smoothing Beta."""
-    out = np.full(10, CB_PRIOR, dtype=np.float64)
-    if t < 40:
-        return out
-    sub = cb_pres[max(0, t - 1200) : t]
-    L = len(sub)
-
-    for d in range(10):
-        seq = sub[:, d]
-        cur_gap = 0
-        for back in range(L - 1, -1, -1):
-            if seq[back] == 1:
-                break
-            cur_gap += 1
-        cur_gap_cap = min(cur_gap, max_gap)
-
-        at_risk = 0.0
-        events = 0.0
-        g = 0
-        for i in range(L):
-            g_cap = min(g, max_gap)
-            if g_cap == cur_gap_cap:
-                at_risk += 1.0
-                if seq[i] == 1:
-                    events += 1.0
-            elif abs(g_cap - cur_gap_cap) == 1:
-                at_risk += 0.35
-                if seq[i] == 1:
-                    events += 0.35
-            g = 0 if seq[i] == 1 else (g + 1)
-
-        prior_n = 14.0
-        out[d] = (events + prior_n * CB_PRIOR) / (at_risk + prior_n)
-    return np.clip(out, 0.05, 0.90)
-
-
-def _cb_pilar_graph_single(cb_pres: np.ndarray, t: int) -> np.ndarray:
-    """Pilar 3 (Graph Theory): Dynamic Directed Transition Graph + PageRank diffusion."""
-    out = np.full(10, CB_PRIOR, dtype=np.float64)
-    if t < 35:
-        return out
-    sub = cb_pres[max(0, t - 400) : t].astype(np.float64)
-    L = len(sub)
-    ages = np.arange(L - 1, 0, -1, dtype=np.float64)
-    w_time = np.exp(-0.008 * ages)[:, None]
-
-    prev_m = sub[:-1] * w_time
-    next_m = sub[1:]
-
-    co_mat = prev_m.T @ next_m
-    deg_i = prev_m.sum(axis=0, keepdims=True).T
-    prior_n = 12.0
-    trans = (co_mat + prior_n * CB_PRIOR) / (deg_i + prior_n)
-
-    src1 = sub[-1]
-    src2 = sub[-2] if L >= 2 else src1
-    p1 = (src1 @ trans) / max(1.0, float(src1.sum()))
-    row_norm = trans / np.clip(trans.sum(axis=1, keepdims=True), 1e-9, None)
-    p_diff = p1 @ row_norm
-    p_diff = p_diff * (p1.mean() / max(1e-6, p_diff.mean()))
-    p2 = (src2 @ trans) / max(1.0, float(src2.sum()))
-
-    comb = 0.58 * p1 + 0.22 * p2 + 0.20 * p_diff
-    return np.clip(0.78 * comb + 0.22 * CB_PRIOR, 0.05, 0.90)
-
-
-def _cb_pilar_spectral_regime_single(cb_pres: np.ndarray, t: int, dow: np.ndarray, slot: np.ndarray, is_macau: bool) -> np.ndarray:
-    """Pilar 4 (Signal Processing & Regime): FFT + Repeat/Turnover Regime + Kalender/Slot."""
-    out = np.full(10, CB_PRIOR, dtype=np.float64)
-    if t < 40:
-        return out
-
-    w_r = min(25, t - 1)
-    rec = cb_pres[t - w_r : t]
-    rep_hits = np.sum((rec[1:] == 1) & (rec[:-1] == 1))
-    rep_opp = max(1.0, float(np.sum(rec[:-1] == 1)))
-    p_repeat = (rep_hits + 10.0 * CB_PRIOR) / (rep_opp + 10.0)
-
-    nonrep_hits = np.sum((rec[1:] == 1) & (rec[:-1] == 0))
-    nonrep_opp = max(1.0, float(np.sum(rec[:-1] == 0)))
-    p_fresh = (nonrep_hits + 10.0 * CB_PRIOR) / (nonrep_opp + 10.0)
-
-    p_regime = np.where(cb_pres[t - 1] == 1, p_repeat, p_fresh)
-
-    fft_n = min(64, t)
-    p_fft = np.full(10, CB_PRIOR, dtype=np.float64)
-    if fft_n >= 32:
-        win = cb_pres[t - fft_n : t].astype(np.float64)
-        for d in range(10):
-            sig = win[:, d]
-            mu = float(np.mean(sig))
-            spec = np.fft.rfft(sig - mu)
-            mags = np.abs(spec)
-            mags[0] = 0.0
-            if len(mags) > 3:
-                top_k = np.argsort(-mags)[:2]
-                pred_val = mu
-                for k_idx in top_k:
-                    if mags[k_idx] <= 1e-6:
-                        continue
-                    amp = (2.0 / fft_n) * mags[k_idx]
-                    phase = np.angle(spec[k_idx])
-                    pred_val += 0.25 * amp * math.cos(2.0 * math.pi * k_idx + phase)
-                p_fft[d] = np.clip(pred_val, 0.10, 0.70)
-
-    T_tot = len(dow)
-    p_cal = np.full(10, CB_PRIOR, dtype=np.float64)
-    if is_macau:
-        target_s = int(slot[t]) if t < T_tot else ((int(slot[T_tot - 1]) + 1) % 6)
-        mask = (slot[:t] == target_s)
-    else:
-        target_d = int(dow[t]) if t < T_tot else ((int(dow[T_tot - 1]) + 1) % 7)
-        mask = (dow[:t] == target_d)
-    if np.sum(mask) >= 15:
-        cnt_m = cb_pres[:t][mask].sum(axis=0).astype(np.float64)
-        p_cal = (cnt_m + 12.0 * CB_PRIOR) / (float(np.sum(mask)) + 12.0)
-
-    comb = 0.42 * p_regime + 0.28 * p_fft + 0.30 * p_cal
-    return np.clip(0.80 * comb + 0.20 * CB_PRIOR, 0.05, 0.90)
-
-
-def predict_cb_analytical_pillars(data: dict, pred_indices: np.ndarray):
-    n = len(pred_indices)
-    cb_pres = data["cb_present"]
-    dow = data["dow"]
-    slot = data["slot"]
-    is_macau = data["is_macau"]
-
-    p_ctw = np.zeros((n, 10), dtype=np.float64)
-    p_haz = np.zeros((n, 10), dtype=np.float64)
-    p_grp = np.zeros((n, 10), dtype=np.float64)
-    p_spc = np.zeros((n, 10), dtype=np.float64)
-
-    for i, t in enumerate(pred_indices):
-        p_ctw[i] = _cb_pilar_ctw_single(cb_pres, t)
-        p_haz[i] = _cb_pilar_hazard_single(cb_pres, t)
-        p_grp[i] = _cb_pilar_graph_single(cb_pres, t)
-        p_spc[i] = _cb_pilar_spectral_regime_single(cb_pres, t, dow, slot, is_macau)
-
-    return p_ctw, p_haz, p_grp, p_spc
-
-
-def fit_cb_stacker_weights(pillar_probs_list, y_cb_true: np.ndarray):
-    M = len(pillar_probs_list)
-    N = y_cb_true.shape[0]
-    if N < 15:
-        return np.full(M, 1.0 / M, dtype=np.float64), 0.35
-
-    P_stack = np.stack([np.clip(mp, 0.01, 0.99) for mp in pillar_probs_list], axis=0)
-    Y = y_cb_true.astype(np.float64)
-
-    def objective(params):
-        w = params[:M]
-        gamma = params[M]
-        p_mix = np.tensordot(w, P_stack, axes=([0], [0]))
-        p_cal = np.clip((1.0 - gamma) * p_mix + gamma * CB_PRIOR, 1e-6, 1.0 - 1e-6)
-        bce = -np.mean(Y * np.log(p_cal) + (1.0 - Y) * np.log(1.0 - p_cal))
-        brier = np.mean((p_cal - Y) ** 2)
-        reg = 0.015 * np.sum((w - (1.0 / M)) ** 2)
-        return float(0.65 * bce + 0.35 * brier + reg)
-
-    x0 = np.concatenate([np.full(M, 1.0 / M), [0.35]])
-    bounds = [(0.0, 1.0)] * M + [(0.05, 0.85)]
-    constraints = [{"type": "eq", "fun": lambda p: np.sum(p[:M]) - 1.0}]
-
-    res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints)
-    if res.success and np.all(np.isfinite(res.x)):
-        w = np.clip(res.x[:M], 0.0, 1.0)
-        w = w / w.sum() if w.sum() > 0 else np.full(M, 1.0 / M)
-        gamma = float(np.clip(res.x[M], 0.05, 0.85))
-        return w, gamma
-    return np.full(M, 1.0 / M, dtype=np.float64), 0.35
-
-
-def blend_cb_pillars(pillar_probs_list, weights: np.ndarray, gamma: float) -> np.ndarray:
-    mix = np.zeros_like(pillar_probs_list[0], dtype=np.float64)
-    for w, mp in zip(weights, pillar_probs_list):
-        mix += w * mp
-    return np.clip((1.0 - gamma) * mix + gamma * CB_PRIOR, 0.01, 0.99)
-
-
-def compute_cb_decision(cb_prob_10: np.ndarray, pillar_next_list, margin_q65: float, margin_q35: float):
-    order = np.argsort(-cb_prob_10)
-    best_d = int(order[0])
-    second_d = int(order[1])
-    p1 = float(cb_prob_10[best_d])
-    p2 = float(cb_prob_10[second_d])
-    margin = p1 - p2
-
-    consensus = sum(
-        1 for mp in pillar_next_list
-        if best_d in set(int(x) for x in np.argsort(-mp[0])[:2])
-    )
-
-    if consensus >= 4 and margin >= max(0.004, margin_q65):
-        grade = "A"
-    elif consensus >= 3 and margin >= max(0.0015, margin_q35):
-        grade = "B"
-    else:
-        grade = "C"
-
-    return {
-        "digit": str(best_d),
-        "runner_up": str(second_d),
-        "prob_pct": round(p1 * 100.0, 2),
-        "margin_pct": round(margin * 100.0, 2),
-        "consensus": consensus,
-        "pillars_total": len(pillar_next_list),
-        "grade": grade,
-    }
-
-
-def evaluate_cb_predictions(cb_probs: np.ndarray, pillar_oos_list, y_cb_true: np.ndarray):
-    N = y_cb_true.shape[0]
-    if N == 0:
-        return {}
-
-    hits_all = 0
-    margins = []
-    cons_list = []
-    top1_hits = []
-
-    for i in range(N):
-        row = cb_probs[i]
-        order = np.argsort(-row)
-        d1, d2 = int(order[0]), int(order[1])
-        margins.append(float(row[d1] - row[d2]))
-        hit = int(y_cb_true[i, d1] == 1)
-        hits_all += hit
-        top1_hits.append(hit)
-        c = sum(1 for mp in pillar_oos_list if d1 in set(int(x) for x in np.argsort(-mp[i])[:2]))
-        cons_list.append(c)
-
-    margins_arr = np.array(margins, dtype=np.float64)
-    q65 = float(np.quantile(margins_arr, 0.65))
-    q35 = float(np.quantile(margins_arr, 0.35))
-
-    grade_a_hits = [h for h, m, c in zip(top1_hits, margins, cons_list) if c >= 4 and m >= max(0.004, q65)]
-    brier = float(np.mean((cb_probs - y_cb_true.astype(np.float64)) ** 2))
-
-    return {
-        "n_eval": N,
-        "cb_hits": hits_all,
-        "precision_at_1": round(100.0 * hits_all / N, 2),
-        "grade_a_count": len(grade_a_hits),
-        "grade_a_precision": round(100.0 * sum(grade_a_hits) / len(grade_a_hits), 2) if grade_a_hits else 0.0,
-        "brier_score": round(brier, 4),
-        "margin_q65": q65,
-        "margin_q35": q35,
-    }
-
-
-# =============================================================================
-# 8. WALK-FORWARD META-STACKER 2D & PORTFOLIO 10-LINE DECODER (MMR)
-# =============================================================================
-def fit_stacker_weights(model_probs_list, y_true: np.ndarray):
+def fit_stacker_weights_2d(model_probs_list, y_true: np.ndarray):
     M = len(model_probs_list)
     N = len(y_true)
     if N < 10:
@@ -1291,7 +866,7 @@ def fit_stacker_weights(model_probs_list, y_true: np.ndarray):
     return np.full(M, 1.0 / M, dtype=np.float64), 1.5, 0.35
 
 
-def blend_with_weights(model_probs_list, weights: np.ndarray, temp: float, gamma: float) -> np.ndarray:
+def blend_with_weights_2d(model_probs_list, weights: np.ndarray, temp: float, gamma: float) -> np.ndarray:
     mix = np.zeros_like(model_probs_list[0], dtype=np.float64)
     for w, mp in zip(weights, model_probs_list):
         mix += w * mp
@@ -1301,7 +876,8 @@ def blend_with_weights(model_probs_list, weights: np.ndarray, temp: float, gamma
     return cal
 
 
-def select_portfolio_10_lines(prob_100: np.ndarray, cb_prob_10: np.ndarray = None):
+def select_portfolio_10_lines_2d(prob_100: np.ndarray):
+    """Murni dari distribusi 2D (0% kontaminasi Colok Bebas) untuk Top 10 Line 2D & BBFS 5D."""
     p = safe_normalize(prob_100, eps=1e-7)
     log_p = np.log(p)
 
@@ -1341,21 +917,13 @@ def select_portfolio_10_lines(prob_100: np.ndarray, cb_prob_10: np.ndarray = Non
         ek_counts[sb] += 1
 
     lines = [f"{y:02d}" for y in selected]
-
-    # BBFS 5D: gabungkan probabilitas marginal 2D + kehadiran 4D (Colok Bebas)
     p_mat = p.reshape(10, 10)
-    digit_2d = p_mat.sum(axis=1) + p_mat.sum(axis=0)
-    digit_2d /= max(1e-9, digit_2d.sum())
-    if cb_prob_10 is not None:
-        cb_norm = cb_prob_10 / max(1e-9, cb_prob_10.sum())
-        digit_score = 0.45 * digit_2d + 0.55 * cb_norm
-    else:
-        digit_score = digit_2d
-    bbfs5 = "".join(str(int(d)) for d in np.argsort(-digit_score)[:5])
+    digit_marg = p_mat.sum(axis=1) + p_mat.sum(axis=0)
+    bbfs5 = "".join(str(int(d)) for d in np.argsort(-digit_marg)[:5])
     return lines, bbfs5
 
 
-def evaluate_predictions(probs_2d: np.ndarray, y_true: np.ndarray):
+def evaluate_predictions_2d(probs_2d: np.ndarray, y_true: np.ndarray):
     N = len(y_true)
     if N == 0:
         return {}
@@ -1373,7 +941,7 @@ def evaluate_predictions(probs_2d: np.ndarray, y_true: np.ndarray):
         p_row = safe_normalize(probs_2d[i], eps=1e-7)
         nll_sum += -math.log(max(float(p_row[yt]), 1e-9))
 
-        lines_str, _ = select_portfolio_10_lines(p_row)
+        lines_str, _ = select_portfolio_10_lines_2d(p_row)
         top10 = [int(s) for s in lines_str]
 
         if yt in top10:
@@ -1435,12 +1003,519 @@ def detect_regime_stats(data: dict) -> dict:
 
 
 # =============================================================================
-# 9. FULL PER-MARKET WALK-FORWARD PIPELINE (2D + 6-PILAR COLOK BEBAS)
+# 3. BAGIAN B — MESIN COLOK BEBAS TERPISAH TOTAL (4-POSITION MARGINAL ENGINE)
 # =============================================================================
-MODEL_NAMES = ["lgbm", "catboost", "xgboost", "pytorch_tcn_transformer", "matriks_7to1"]
+CB_PILLAR_NAMES = ["cb_matriks4p", "cb_ewma_haz", "cb_gbdt4p", "cb_trans4d"]
 
 
-def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120, n_folds: int = 3):
+def aggregate_4pos_to_cb(p_as: np.ndarray, p_kop: np.ndarray, p_kep: np.ndarray, p_ek: np.ndarray) -> np.ndarray:
+    """P(CB = d) = 1 - (1 - P_as(d))(1 - P_kop(d))(1 - P_kep(d))(1 - P_ek(d))."""
+    q = (
+        (1.0 - np.clip(p_as, 0.0, 0.95))
+        * (1.0 - np.clip(p_kop, 0.0, 0.95))
+        * (1.0 - np.clip(p_kep, 0.0, 0.95))
+        * (1.0 - np.clip(p_ek, 0.0, 0.95))
+    )
+    return np.clip(1.0 - q, 0.05, 0.92)
+
+
+def build_causal_features_cb(data: dict):
+    """Matriks fitur ringkas & simetris 4 posisi khusus Colok Bebas: (T + 1, 60)."""
+    T = data["count"]
+    is_macau = data["is_macau"]
+    as_d = data["as"]
+    kop_d = data["kop"]
+    kep_d = data["kep"]
+    ek_d = data["ek"]
+    dow = data["dow"]
+    slot = data["slot"]
+    cb_pres = data["cb_present"]
+
+    D = 60
+    X = np.zeros((T + 1, D), dtype=np.float32)
+
+    ewma_fast = np.full(10, CB_PRIOR, dtype=np.float64)
+    ewma_mid = np.full(10, CB_PRIOR, dtype=np.float64)
+    gap_4d = np.full(10, 2.5, dtype=np.float64)
+
+    for t in range(T + 1):
+        col = 0
+        for lag in range(1, 5):
+            idx = t - lag
+            if idx >= 0:
+                X[t, col] = int(as_d[idx])
+                X[t, col + 1] = int(kop_d[idx])
+                X[t, col + 2] = int(kep_d[idx])
+                X[t, col + 3] = int(ek_d[idx])
+            col += 4
+
+        X[t, col : col + 10] = ewma_fast
+        col += 10
+        X[t, col : col + 10] = ewma_mid
+        col += 10
+        X[t, col : col + 10] = np.log1p(gap_4d)
+        col += 10
+
+        if t >= 1:
+            X[t, col : col + 10] = cb_pres[t - 1].astype(np.float32)
+        col += 10
+
+        target_dow = int(dow[t]) if t < T else ((int(dow[T - 1]) + (0 if is_macau else 1)) % 7 if T > 0 else 0)
+        a_d = 2.0 * math.pi * target_dow / 7.0
+        X[t, col] = math.sin(a_d)
+        X[t, col + 1] = math.cos(a_d)
+
+        target_slot = int(slot[t]) if t < T else (((int(slot[T - 1]) + 1) % 6) if (is_macau and T > 0) else 0)
+        a_s = 2.0 * math.pi * target_slot / 6.0
+        X[t, col + 2] = math.sin(a_s) if is_macau else 0.0
+        X[t, col + 3] = math.cos(a_s) if is_macau else 0.0
+
+        if t < T:
+            pres_t = cb_pres[t].astype(np.float64)
+            ewma_fast = 0.88 * ewma_fast + 0.12 * pres_t
+            ewma_mid = 0.97 * ewma_mid + 0.03 * pres_t
+            gap_4d = np.where(cb_pres[t] == 1, 0.0, gap_4d + 1.0)
+
+    return X
+
+
+def _predict_cb_pilar_matriks4p(data: dict, pred_indices: np.ndarray) -> np.ndarray:
+    """Pilar 1 CB: Matriks 7-1 + Slot/Hari pada KEEMPAT posisi (AS, KOP, KEPALA, EKOR)."""
+    seqs = (data["as"], data["kop"], data["kep"], data["ek"])
+    dow = data["dow"]
+    slot = data["slot"]
+    is_macau = data["is_macau"]
+    T = data["count"]
+    out = np.zeros((len(pred_indices), 10), dtype=np.float64)
+
+    for i, t in enumerate(pred_indices):
+        pos_probs = []
+        if is_macau:
+            target_s = int(slot[t]) if t < T else ((int(slot[T - 1]) + 1) % 6 if T > 0 else 0)
+            mask = (slot[:t] == target_s)
+        else:
+            target_d = int(dow[t]) if t < T else ((int(dow[T - 1]) + 1) % 7 if T > 0 else 0)
+            mask = (dow[:t] == target_d)
+        has_cal = int(np.sum(mask)) >= 15
+
+        for seq in seqs:
+            p = _scan_matrix_7to1_single(seq, t)
+            if has_cal:
+                if is_macau:
+                    sub_s = seq[:t][mask]
+                    p_sub = _scan_matrix_7to1_single(sub_s, len(sub_s))
+                    p = 0.60 * p + 0.40 * p_sub
+                else:
+                    cnt = np.bincount(seq[:t][mask], minlength=10).astype(np.float64) + 3.0
+                    p = 0.82 * p + 0.18 * (cnt / cnt.sum())
+            pos_probs.append(p)
+
+        out[i] = aggregate_4pos_to_cb(pos_probs[0], pos_probs[1], pos_probs[2], pos_probs[3])
+    return out
+
+
+def _predict_cb_pilar_ewma_hazard(data: dict, pred_indices: np.ndarray, max_gap: int = 10) -> np.ndarray:
+    """Pilar 2 CB: 4-Position EWMA Multi-Horizon + Empirical Survival Hazard Rate."""
+    cb_pres = data["cb_present"]
+    out = np.zeros((len(pred_indices), 10), dtype=np.float64)
+
+    for row_i, t in enumerate(pred_indices):
+        if t < 40:
+            out[row_i] = CB_PRIOR
+            continue
+        sub = cb_pres[max(0, t - 900) : t]
+        L = len(sub)
+
+        ages = np.arange(L - 1, -1, -1, dtype=np.float64)
+        w_fast = np.exp(-ages / 15.0)
+        w_mid = np.exp(-ages / 50.0)
+        p_fast = (w_fast @ sub) / w_fast.sum()
+        p_mid = (w_mid @ sub) / w_mid.sum()
+
+        p_haz = np.full(10, CB_PRIOR, dtype=np.float64)
+        for d in range(10):
+            seq = sub[:, d]
+            cur_gap = 0
+            for back in range(L - 1, -1, -1):
+                if seq[back] == 1:
+                    break
+                cur_gap += 1
+            cg = min(cur_gap, max_gap)
+
+            at_risk = 0.0
+            events = 0.0
+            g = 0
+            for idx_k in range(L):
+                gc = min(g, max_gap)
+                if gc == cg:
+                    at_risk += 1.0
+                    if seq[idx_k] == 1:
+                        events += 1.0
+                elif abs(gc - cg) == 1:
+                    at_risk += 0.30
+                    if seq[idx_k] == 1:
+                        events += 0.30
+                g = 0 if seq[idx_k] == 1 else (g + 1)
+            p_haz[d] = (events + 12.0 * CB_PRIOR) / (at_risk + 12.0)
+
+        out[row_i] = np.clip(0.35 * p_fast + 0.25 * p_mid + 0.40 * p_haz, 0.05, 0.90)
+    return out
+
+
+def _fit_predict_cb_pilar_gbdt4p(X_cb_tr, data: dict, tr_start: int, tr_end: int, X_cb_te, seed: int = 42) -> np.ndarray:
+    """Pilar 3 CB: 4-Position Multiclass GBDT (AS, KOP, KEPALA, EKOR) pada 60 fitur bersih."""
+    n_te = X_cb_te.shape[0]
+    is_small = len(X_cb_tr) < 850
+    pos_arrays = (
+        data["as"][tr_start:tr_end],
+        data["kop"][tr_start:tr_end],
+        data["kep"][tr_start:tr_end],
+        data["ek"][tr_start:tr_end],
+    )
+
+    pos_probs = []
+    for p_idx, y_vec in enumerate(pos_arrays):
+        uniq = np.unique(y_vec)
+        if len(uniq) < 2:
+            pos_probs.append(np.full((n_te, 10), 0.1, dtype=np.float64))
+            continue
+
+        preds_p = []
+        cls_map = {int(c): i for i, c in enumerate(uniq)}
+        y_m = np.array([cls_map[int(v)] for v in y_vec], dtype=np.int32)
+
+        if lgb is not None:
+            clf_l = lgb.LGBMClassifier(
+                objective="multiclass",
+                num_class=len(uniq),
+                n_estimators=(45 if is_small else 60),
+                learning_rate=0.04,
+                num_leaves=(7 if is_small else 9),
+                min_child_samples=max(18, len(y_vec) // 45),
+                subsample=0.75,
+                subsample_freq=1,
+                colsample_bytree=0.70,
+                reg_alpha=1.5,
+                reg_lambda=8.0,
+                random_state=seed + p_idx,
+                n_jobs=-1,
+                verbose=-1,
+            )
+            clf_l.fit(X_cb_tr, y_m)
+            preds_p.append(expand_proba_to_classes(clf_l.predict_proba(X_cb_te), uniq, 10))
+
+        if xgb is not None:
+            clf_x = xgb.XGBClassifier(
+                objective="multi:softprob",
+                num_class=len(uniq),
+                n_estimators=(45 if is_small else 60),
+                learning_rate=0.04,
+                max_depth=(2 if is_small else 3),
+                min_child_weight=7.0,
+                subsample=0.75,
+                colsample_bytree=0.70,
+                reg_alpha=1.5,
+                reg_lambda=8.0,
+                tree_method="hist",
+                eval_metric="mlogloss",
+                random_state=seed + 50 + p_idx,
+                n_jobs=-1,
+                verbosity=0,
+            )
+            clf_x.fit(X_cb_tr, y_m)
+            preds_p.append(expand_proba_to_classes(clf_x.predict_proba(X_cb_te), uniq, 10))
+
+        if not preds_p:
+            clf_h = HistGradientBoostingClassifier(
+                max_iter=14,
+                learning_rate=0.08,
+                max_leaf_nodes=8,
+                max_bins=64,
+                l2_regularization=8.0,
+                random_state=seed + p_idx,
+            )
+            clf_h.fit(X_cb_tr, y_vec)
+            preds_p.append(expand_proba_to_classes(clf_h.predict_proba(X_cb_te), clf_h.classes_, 10))
+
+        p_avg = np.mean(preds_p, axis=0)
+        p_avg = 0.78 * p_avg + 0.22 * 0.1
+        pos_probs.append(p_avg)
+
+    return aggregate_4pos_to_cb(pos_probs[0], pos_probs[1], pos_probs[2], pos_probs[3])
+
+
+def _predict_cb_pilar_trans4d(data: dict, pred_indices: np.ndarray) -> np.ndarray:
+    """Pilar 4 CB: Transisi Kehadiran 4D (t-1 & t-2 -> t) + Repeat vs Fresh Regime."""
+    cb_pres = data["cb_present"]
+    out = np.zeros((len(pred_indices), 10), dtype=np.float64)
+
+    for row_i, t in enumerate(pred_indices):
+        if t < 40:
+            out[row_i] = CB_PRIOR
+            continue
+        sub = cb_pres[max(0, t - 350) : t].astype(np.float64)
+        L = len(sub)
+        ages = np.arange(L - 1, 0, -1, dtype=np.float64)
+        w = np.exp(-0.008 * ages)[:, None]
+
+        prev1 = sub[:-1] * w
+        next1 = sub[1:]
+        co1 = prev1.T @ next1
+        deg1 = prev1.sum(axis=0, keepdims=True).T
+        trans1 = (co1 + 10.0 * CB_PRIOR) / (deg1 + 10.0)
+
+        src1 = sub[-1]
+        p_t1 = (src1 @ trans1) / max(1.0, float(src1.sum()))
+
+        if L >= 3:
+            w2 = np.exp(-0.008 * np.arange(L - 2, 0, -1, dtype=np.float64))[:, None]
+            prev2 = sub[:-2] * w2
+            next2 = sub[2:]
+            co2 = prev2.T @ next2
+            deg2 = prev2.sum(axis=0, keepdims=True).T
+            trans2 = (co2 + 12.0 * CB_PRIOR) / (deg2 + 12.0)
+            src2 = sub[-2]
+            p_t2 = (src2 @ trans2) / max(1.0, float(src2.sum()))
+        else:
+            p_t2 = p_t1
+
+        rec = cb_pres[max(0, t - 25) : t]
+        rep_h = np.sum((rec[1:] == 1) & (rec[:-1] == 1))
+        rep_o = max(1.0, float(np.sum(rec[:-1] == 1)))
+        p_rep = (rep_h + 8.0 * CB_PRIOR) / (rep_o + 8.0)
+
+        fr_h = np.sum((rec[1:] == 1) & (rec[:-1] == 0))
+        fr_o = max(1.0, float(np.sum(rec[:-1] == 0)))
+        p_fr = (fr_h + 8.0 * CB_PRIOR) / (fr_o + 8.0)
+        p_reg = np.where(cb_pres[t - 1] == 1, p_rep, p_fr)
+
+        out[row_i] = np.clip(0.50 * p_t1 + 0.25 * p_t2 + 0.25 * p_reg, 0.05, 0.90)
+    return out
+
+
+def rowwise_zscore(mat: np.ndarray) -> np.ndarray:
+    mu = np.mean(mat, axis=-1, keepdims=True)
+    sd = np.std(mat, axis=-1, keepdims=True)
+    return (mat - mu) / np.where(sd > 1e-6, sd, 1.0)
+
+
+def fit_cb_top1_ranker_weights(pillar_probs_list, y_cb_true: np.ndarray):
+    """
+    Optimasi bobot 4 pilar Colok Bebas menggunakan Listwise Top-1 Hit Loss:
+      P_hit(i) = sum_{d in Y_i} softmax(score_i / tau)_d
+    Langsung memaksimalkan Precision@1 tanpa over-shrinkage ke 34.39%.
+    """
+    M = len(pillar_probs_list)
+    N = y_cb_true.shape[0]
+    if N < 15:
+        return np.full(M, 1.0 / M, dtype=np.float64), 0.8
+
+    Z_stack = np.stack([rowwise_zscore(mp) for mp in pillar_probs_list], axis=0)
+    Y = y_cb_true.astype(np.float64)
+
+    def objective(params):
+        w = params[:M]
+        inv_tau = params[M]
+        scores = np.tensordot(w, Z_stack, axes=([0], [0])) * inv_tau
+        scores -= scores.max(axis=1, keepdims=True)
+        ex = np.exp(scores)
+        soft = ex / ex.sum(axis=1, keepdims=True)
+        p_hit = np.clip(np.sum(soft * Y, axis=1), 1e-6, 1.0)
+        loss = -np.mean(np.log(p_hit))
+        reg = 0.03 * np.sum((w - (1.0 / M)) ** 2)
+        return float(loss + reg)
+
+    x0 = np.concatenate([np.full(M, 1.0 / M), [0.8]])
+    bounds = [(0.0, 1.0)] * M + [(0.3, 2.5)]
+    constraints = [{"type": "eq", "fun": lambda p: np.sum(p[:M]) - 1.0}]
+
+    res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints)
+    if res.success and np.all(np.isfinite(res.x)):
+        w = np.clip(res.x[:M], 0.0, 1.0)
+        w = w / w.sum() if w.sum() > 0 else np.full(M, 1.0 / M)
+        inv_tau = float(np.clip(res.x[M], 0.3, 2.5))
+        return w, inv_tau
+    return np.full(M, 1.0 / M, dtype=np.float64), 0.8
+
+
+def blend_cb_ranker(pillar_probs_list, weights: np.ndarray):
+    z_mix = np.zeros_like(pillar_probs_list[0], dtype=np.float64)
+    for w, mp in zip(weights, pillar_probs_list):
+        z_mix += w * rowwise_zscore(mp)
+    z_norm = rowwise_zscore(z_mix)
+    cal_p = np.clip(CB_PRIOR + 0.035 * z_norm, 0.15, 0.60)
+    return z_mix, cal_p
+
+
+def evaluate_cb_engine(z_scores: np.ndarray, cal_probs: np.ndarray, pillar_oos_list, y_cb_true: np.ndarray):
+    N = y_cb_true.shape[0]
+    if N == 0:
+        return {}
+
+    hits_all = 0
+    margins = []
+    cons_list = []
+    top1_hits = []
+
+    for i in range(N):
+        z_row = z_scores[i]
+        order = np.argsort(-z_row)
+        d1, d2 = int(order[0]), int(order[1])
+        margins.append(float(z_row[d1] - z_row[d2]))
+        hit = int(y_cb_true[i, d1] == 1)
+        hits_all += hit
+        top1_hits.append(hit)
+        c = sum(1 for mp in pillar_oos_list if d1 in set(int(x) for x in np.argsort(-mp[i])[:2]))
+        cons_list.append(c)
+
+    m_arr = np.array(margins, dtype=np.float64)
+    q65 = float(np.quantile(m_arr, 0.65))
+    q35 = float(np.quantile(m_arr, 0.35))
+
+    ga_hits = [h for h, m, c in zip(top1_hits, margins, cons_list) if c >= 3 and m >= max(0.25, q65)]
+    brier = float(np.mean((cal_probs - y_cb_true.astype(np.float64)) ** 2))
+
+    return {
+        "n_eval": N,
+        "cb_hits": hits_all,
+        "precision_at_1": round(100.0 * hits_all / N, 2),
+        "grade_a_count": len(ga_hits),
+        "grade_a_precision": round(100.0 * sum(ga_hits) / len(ga_hits), 2) if ga_hits else 0.0,
+        "brier_score": round(brier, 4),
+        "margin_q65": q65,
+        "margin_q35": q35,
+    }
+
+
+def decide_cb_with_autoskip(z_row: np.ndarray, cal_row: np.ndarray, pillar_next_list, cb_metrics: dict):
+    """
+    Keputusan 1 Digit Colok Bebas + Auto-SKIP Gate:
+    - OOS pasar < 35% (dan Grade-A < 38%) -> SKIP.
+    - Konsensus < 2/4 pilar atau margin datar -> SKIP.
+    - Grade A: konsensus >= 3/4 pilar & margin kuat.
+    - Grade B: konsensus >= 2/4 pilar & OOS >= 35%.
+    """
+    order = np.argsort(-z_row)
+    best_d = int(order[0])
+    second_d = int(order[1])
+    z_margin = float(z_row[best_d] - z_row[second_d])
+    p1 = float(cal_row[best_d])
+
+    consensus = sum(
+        1 for mp in pillar_next_list
+        if best_d in set(int(x) for x in np.argsort(-mp[0])[:2])
+    )
+
+    oos_p1 = float(cb_metrics.get("precision_at_1", 0.0))
+    oos_ga = float(cb_metrics.get("grade_a_precision", 0.0))
+    q65 = float(cb_metrics.get("margin_q65", 0.30))
+    q35 = float(cb_metrics.get("margin_q35", 0.15))
+
+    market_edge_ok = (oos_p1 >= 35.0) or (oos_ga >= 38.0 and cb_metrics.get("grade_a_count", 0) >= 8)
+
+    if not market_edge_ok:
+        grade = "SKIP"
+        skip = True
+        skip_reason = f"OOS {oos_p1:.1f}% < 35%"
+    elif consensus >= 3 and z_margin >= max(0.25, q65):
+        grade = "A"
+        skip = False
+        skip_reason = ""
+    elif consensus >= 2 and z_margin >= max(0.10, q35) and oos_p1 >= 35.0:
+        grade = "B"
+        skip = False
+        skip_reason = ""
+    else:
+        grade = "SKIP"
+        skip = True
+        skip_reason = f"Sinyal datar ({consensus}/4 pilar)"
+
+    return {
+        "digit": str(best_d),
+        "runner_up": str(second_d),
+        "prob_pct": round(p1 * 100.0, 2),
+        "z_margin": round(z_margin, 3),
+        "consensus": consensus,
+        "pillars_total": len(pillar_next_list),
+        "grade": grade,
+        "skip": skip,
+        "skip_reason": skip_reason,
+    }
+
+
+def run_isolated_cb_pipeline(data: dict, eval_window: int = 120, n_folds: int = 3):
+    """Pipeline Colok Bebas 100% terpisah dari mesin 2D."""
+    T = data["count"]
+    seq_len = 20
+    X_cb = build_causal_features_cb(data)
+    y_cb_all = data["cb_present"]
+
+    n_eval = min(eval_window, max(40, T // 5))
+    eval_start = T - n_eval
+    fold_edges = np.linspace(eval_start, T, n_folds + 1, dtype=int)
+
+    cb_oos = [np.zeros((n_eval, 10), dtype=np.float64) for _ in CB_PILLAR_NAMES]
+    y_cb_eval = y_cb_all[eval_start:T]
+
+    for f in range(n_folds):
+        f_start = int(fold_edges[f])
+        f_end = int(fold_edges[f + 1])
+        if f_end <= f_start:
+            continue
+        tr_start = max(seq_len, f_start - 1000)
+        pred_idx = np.arange(f_start, f_end)
+        rel_s = f_start - eval_start
+        rel_e = f_end - eval_start
+
+        cb_oos[0][rel_s:rel_e] = _predict_cb_pilar_matriks4p(data, pred_idx)
+        cb_oos[1][rel_s:rel_e] = _predict_cb_pilar_ewma_hazard(data, pred_idx)
+        cb_oos[2][rel_s:rel_e] = _fit_predict_cb_pilar_gbdt4p(
+            X_cb[tr_start:f_start], data, tr_start, f_start, X_cb[f_start:f_end], seed=700 + f
+        )
+        cb_oos[3][rel_s:rel_e] = _predict_cb_pilar_trans4d(data, pred_idx)
+
+    nested_z = np.zeros((n_eval, 10), dtype=np.float64)
+    nested_p = np.zeros((n_eval, 10), dtype=np.float64)
+    for f in range(n_folds):
+        rel_s = int(fold_edges[f]) - eval_start
+        rel_e = int(fold_edges[f + 1]) - eval_start
+        if rel_e <= rel_s:
+            continue
+        if f == 0:
+            w_f = np.full(len(CB_PILLAR_NAMES), 1.0 / len(CB_PILLAR_NAMES))
+        else:
+            w_f, _ = fit_cb_top1_ranker_weights([mp[:rel_s] for mp in cb_oos], y_cb_eval[:rel_s])
+        zf, pf = blend_cb_ranker([mp[rel_s:rel_e] for mp in cb_oos], w_f)
+        nested_z[rel_s:rel_e] = zf
+        nested_p[rel_s:rel_e] = pf
+
+    cb_metrics = evaluate_cb_engine(nested_z, nested_p, cb_oos, y_cb_eval)
+    final_cb_w, _ = fit_cb_top1_ranker_weights(cb_oos, y_cb_eval)
+
+    tr_start_full = max(seq_len, T - 1100)
+    next_idx = np.array([T], dtype=np.int64)
+    next_cb_pillars = [
+        _predict_cb_pilar_matriks4p(data, next_idx),
+        _predict_cb_pilar_ewma_hazard(data, next_idx),
+        _fit_predict_cb_pilar_gbdt4p(X_cb[tr_start_full:T], data, tr_start_full, T, X_cb[T : T + 1], seed=950),
+        _predict_cb_pilar_trans4d(data, next_idx),
+    ]
+    z_next, p_next = blend_cb_ranker(next_cb_pillars, final_cb_w)
+    cb_decision = decide_cb_with_autoskip(z_next[0], p_next[0], next_cb_pillars, cb_metrics)
+
+    cb_metrics_clean = {k: v for k, v in cb_metrics.items() if not k.startswith("margin_q")}
+    cb_weights_pct = {name: round(float(w) * 100.0, 1) for name, w in zip(CB_PILLAR_NAMES, final_cb_w)}
+    cb_probs_pct = {str(d): round(float(p_next[0, d]) * 100.0, 2) for d in range(10)}
+    return cb_decision, cb_probs_pct, cb_weights_pct, cb_metrics_clean
+
+
+# =============================================================================
+# 4. PIPELINE UTAMA PER PASARAN (2D TERISOLASI + CB TERPISAH TOTAL)
+# =============================================================================
+MODEL_NAMES_2D = ["lgbm", "catboost", "xgboost", "pytorch_tcn_transformer", "matriks_7to1"]
+
+
+def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120, n_folds: int = 3, run_cb: bool = True):
     t0 = time.time()
     full_data = parse_market_draws(raw_list, m_id=m_id)
     if full_data is None or full_data["count"] < 120:
@@ -1449,18 +1524,17 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
     data = parse_market_draws(raw_list[-1500:], m_id=m_id) if full_data["count"] > 1500 else full_data
     T = data["count"]
     seq_len = 20
-    X_all, y_dict = build_causal_features(data)
+
+    # --- PIPELINE 1: MESIN 2D MURNI (100% ISOLATED) ---
+    X_2d, y_2d = build_causal_features_2d(data)
     S_all = build_sequence_dataset(data, seq_len=seq_len)
 
     n_eval = min(eval_window, max(40, T // 5))
     eval_start = T - n_eval
     fold_edges = np.linspace(eval_start, T, n_folds + 1, dtype=int)
 
-    oos_probs = [np.zeros((n_eval, 100), dtype=np.float64) for _ in MODEL_NAMES]
-    cb_oos_probs = [np.zeros((n_eval, 10), dtype=np.float64) for _ in CB_PILLAR_NAMES]
-
-    y_eval_true = y_dict["n2d"][eval_start:T]
-    y_cb_eval_true = y_dict["cb"][eval_start:T]
+    oos_probs = [np.zeros((n_eval, 100), dtype=np.float64) for _ in MODEL_NAMES_2D]
+    y_eval_true = y_2d["n2d"][eval_start:T]
     pt_model = None
 
     for f in range(n_folds):
@@ -1470,9 +1544,9 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
             continue
 
         tr_start = max(seq_len, f_start - 1000)
-        X_tr = X_all[tr_start:f_start]
-        y_tr = {k: v[tr_start:f_start] for k, v in y_dict.items()}
-        X_te = X_all[f_start:f_end]
+        X_tr = X_2d[tr_start:f_start]
+        y_tr = {k: v[tr_start:f_start] for k, v in y_2d.items()}
+        X_te = X_2d[f_start:f_end]
         pred_idx = np.arange(f_start, f_end)
         prev_kep_te = data["kep"][pred_idx - 1]
         prev_ek_te = data["ek"][pred_idx - 1]
@@ -1480,92 +1554,57 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
         rel_s = f_start - eval_start
         rel_e = f_end - eval_start
 
-        oos_probs[0][rel_s:rel_e] = fit_predict_lgbm(X_tr, y_tr, X_te, seed=42 + f)
-        oos_probs[1][rel_s:rel_e] = fit_predict_catboost(X_tr, y_tr, X_te, seed=142 + f)
-        oos_probs[2][rel_s:rel_e] = fit_predict_xgboost(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=242 + f)
+        oos_probs[0][rel_s:rel_e] = fit_predict_lgbm_2d(X_tr, y_tr, X_te, seed=42 + f)
+        oos_probs[1][rel_s:rel_e] = fit_predict_catboost_2d(X_tr, y_tr, X_te, seed=142 + f)
+        oos_probs[2][rel_s:rel_e] = fit_predict_xgboost_2d(X_tr, y_tr, X_te, prev_kep_te, prev_ek_te, seed=242 + f)
         pt_ep = 10 if f == 0 else 4
-        pt_2d, pt_cb, pt_model = fit_predict_pytorch_warm(
-            S_all, y_dict, f_start, pred_idx, model=pt_model, seq_len=seq_len, epochs=pt_ep, seed=342 + f
+        oos_probs[3][rel_s:rel_e], pt_model = fit_predict_pytorch_2d_warm(
+            S_all, y_2d, f_start, pred_idx, model=pt_model, seq_len=seq_len, epochs=pt_ep, seed=342 + f
         )
-        oos_probs[3][rel_s:rel_e] = pt_2d
-        oos_probs[4][rel_s:rel_e] = predict_matriks_markov_bayes(data, pred_idx)
-
-        p_ctw, p_haz, p_grp, p_spc = predict_cb_analytical_pillars(data, pred_idx)
-        cb_oos_probs[0][rel_s:rel_e] = p_ctw
-        cb_oos_probs[1][rel_s:rel_e] = p_haz
-        cb_oos_probs[2][rel_s:rel_e] = p_grp
-        cb_oos_probs[3][rel_s:rel_e] = p_spc
-        cb_oos_probs[4][rel_s:rel_e] = fit_predict_cb_gbdt(X_tr, y_tr["cb"], X_te, seed=500 + f)
-        cb_oos_probs[5][rel_s:rel_e] = pt_cb
+        oos_probs[4][rel_s:rel_e] = predict_matriks_markov_2d(data, pred_idx)
 
     nested_stack_probs = np.zeros((n_eval, 100), dtype=np.float64)
-    nested_cb_probs = np.zeros((n_eval, 10), dtype=np.float64)
     for f in range(n_folds):
         rel_s = int(fold_edges[f]) - eval_start
         rel_e = int(fold_edges[f + 1]) - eval_start
         if rel_e <= rel_s:
             continue
         if f == 0:
-            w_f = np.full(len(MODEL_NAMES), 1.0 / len(MODEL_NAMES))
+            w_f = np.full(len(MODEL_NAMES_2D), 1.0 / len(MODEL_NAMES_2D))
             t_f, g_f = 1.6, 0.40
-            w_cb_f = np.full(len(CB_PILLAR_NAMES), 1.0 / len(CB_PILLAR_NAMES))
-            g_cb_f = 0.35
         else:
-            w_f, t_f, g_f = fit_stacker_weights([mp[:rel_s] for mp in oos_probs], y_eval_true[:rel_s])
-            w_cb_f, g_cb_f = fit_cb_stacker_weights([mp[:rel_s] for mp in cb_oos_probs], y_cb_eval_true[:rel_s])
-        nested_stack_probs[rel_s:rel_e] = blend_with_weights([mp[rel_s:rel_e] for mp in oos_probs], w_f, t_f, g_f)
-        nested_cb_probs[rel_s:rel_e] = blend_cb_pillars([mp[rel_s:rel_e] for mp in cb_oos_probs], w_cb_f, g_cb_f)
+            w_f, t_f, g_f = fit_stacker_weights_2d([mp[:rel_s] for mp in oos_probs], y_eval_true[:rel_s])
+        nested_stack_probs[rel_s:rel_e] = blend_with_weights_2d([mp[rel_s:rel_e] for mp in oos_probs], w_f, t_f, g_f)
 
     per_model_metrics = {
-        m_name: evaluate_predictions(mp, y_eval_true)
-        for m_name, mp in zip(MODEL_NAMES, oos_probs)
+        m_name: evaluate_predictions_2d(mp, y_eval_true)
+        for m_name, mp in zip(MODEL_NAMES_2D, oos_probs)
     }
-    ensemble_metrics = evaluate_predictions(nested_stack_probs, y_eval_true)
-    cb_metrics = evaluate_cb_predictions(nested_cb_probs, cb_oos_probs, y_cb_eval_true)
-
-    final_w, final_temp, final_gamma = fit_stacker_weights(oos_probs, y_eval_true)
-    final_cb_w, final_cb_gamma = fit_cb_stacker_weights(cb_oos_probs, y_cb_eval_true)
+    ensemble_metrics = evaluate_predictions_2d(nested_stack_probs, y_eval_true)
+    final_w, final_temp, final_gamma = fit_stacker_weights_2d(oos_probs, y_eval_true)
 
     tr_start_full = max(seq_len, T - 1100)
-    X_tr_full = X_all[tr_start_full:T]
-    y_tr_full = {k: v[tr_start_full:T] for k, v in y_dict.items()}
-    X_next = X_all[T : T + 1]
+    X_tr_full = X_2d[tr_start_full:T]
+    y_tr_full = {k: v[tr_start_full:T] for k, v in y_2d.items()}
+    X_next = X_2d[T : T + 1]
     next_idx = np.array([T], dtype=np.int64)
     prev_k_next = np.array([data["kep"][T - 1]], dtype=np.int64)
     prev_e_next = np.array([data["ek"][T - 1]], dtype=np.int64)
 
-    pt_next_2d, pt_next_cb, _ = fit_predict_pytorch_warm(
-        S_all, y_dict, T, next_idx, model=pt_model, seq_len=seq_len, epochs=4, seed=903
+    pt_next_2d, _ = fit_predict_pytorch_2d_warm(
+        S_all, y_2d, T, next_idx, model=pt_model, seq_len=seq_len, epochs=4, seed=903
     )
 
     next_probs_2d = [
-        fit_predict_lgbm(X_tr_full, y_tr_full, X_next, seed=900),
-        fit_predict_catboost(X_tr_full, y_tr_full, X_next, seed=901),
-        fit_predict_xgboost(X_tr_full, y_tr_full, X_next, prev_k_next, prev_e_next, seed=902),
+        fit_predict_lgbm_2d(X_tr_full, y_tr_full, X_next, seed=900),
+        fit_predict_catboost_2d(X_tr_full, y_tr_full, X_next, seed=901),
+        fit_predict_xgboost_2d(X_tr_full, y_tr_full, X_next, prev_k_next, prev_e_next, seed=902),
         pt_next_2d,
-        predict_matriks_markov_bayes(data, next_idx),
+        predict_matriks_markov_2d(data, next_idx),
     ]
 
-    n_ctw, n_haz, n_grp, n_spc = predict_cb_analytical_pillars(data, next_idx)
-    next_probs_cb = [
-        n_ctw,
-        n_haz,
-        n_grp,
-        n_spc,
-        fit_predict_cb_gbdt(X_tr_full, y_tr_full["cb"], X_next, seed=950),
-        pt_next_cb,
-    ]
-
-    final_next_prob_2d = blend_with_weights(next_probs_2d, final_w, final_temp, final_gamma)[0]
-    final_next_prob_cb = blend_cb_pillars(next_probs_cb, final_cb_w, final_cb_gamma)[0]
-
-    top10_lines, bbfs5 = select_portfolio_10_lines(final_next_prob_2d, cb_prob_10=final_next_prob_cb)
-    cb_decision = compute_cb_decision(
-        final_next_prob_cb,
-        next_probs_cb,
-        cb_metrics.get("margin_q65", 0.008),
-        cb_metrics.get("margin_q35", 0.003),
-    )
+    final_next_prob_2d = blend_with_weights_2d(next_probs_2d, final_w, final_temp, final_gamma)[0]
+    top10_lines, bbfs5 = select_portfolio_10_lines_2d(final_next_prob_2d)
 
     top10_scores = {
         line: round(float(final_next_prob_2d[int(line)]) * 100.0, 2)
@@ -1576,7 +1615,14 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
     kep_top4 = [int(d) for d in np.argsort(-p_mat.sum(axis=1))[:4]]
     ek_top4 = [int(d) for d in np.argsort(-p_mat.sum(axis=0))[:4]]
 
-    cb_metrics_clean = {k: v for k, v in cb_metrics.items() if not k.startswith("margin_q")}
+    # --- PIPELINE 2: MESIN COLOK BEBAS TERPISAH (SETELAH 2D SELESAI) ---
+    if run_cb:
+        cb_decision, cb_probs_pct, cb_weights_pct, cb_metrics = run_isolated_cb_pipeline(
+            data, eval_window=eval_window, n_folds=n_folds
+        )
+    else:
+        cb_decision = {"digit": "-", "grade": "SKIP", "skip": True, "consensus": 0, "pillars_total": 4, "prob_pct": 0.0}
+        cb_probs_pct, cb_weights_pct, cb_metrics = {}, {}, {}
 
     elapsed = round(time.time() - t0, 1)
     return {
@@ -1589,22 +1635,19 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
         "top10_prob_pct": top10_scores,
         "bbfs5": bbfs5,
         "colok_bebas": cb_decision,
-        "cb_probs_pct": {str(d): round(float(final_next_prob_cb[d]) * 100.0, 2) for d in range(10)},
-        "cb_weights_pct": {
-            name: round(float(w) * 100.0, 1)
-            for name, w in zip(CB_PILLAR_NAMES, final_cb_w)
-        },
+        "cb_probs_pct": cb_probs_pct,
+        "cb_weights_pct": cb_weights_pct,
         "kepala_top4": kep_top4,
         "ekor_top4": ek_top4,
         "weights_pct": {
             name: round(float(w) * 100.0, 1)
-            for name, w in zip(MODEL_NAMES, final_w)
+            for name, w in zip(MODEL_NAMES_2D, final_w)
         },
         "temperature": round(final_temp, 3),
         "shrinkage_gamma": round(final_gamma, 3),
         "regime": detect_regime_stats(data),
         "backtest_ensemble": ensemble_metrics,
-        "backtest_cb": cb_metrics_clean,
+        "backtest_cb": cb_metrics,
         "backtest_models": per_model_metrics,
         "train_seconds": elapsed,
         "trained_at_wib": datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB"),
@@ -1612,7 +1655,7 @@ def train_and_evaluate_market(m_id: str, raw_list: list, eval_window: int = 120,
 
 
 # =============================================================================
-# 10. AUTO-GENERATE RINGKASAN_PREDIKSI.md
+# 5. AUTO-GENERATE RINGKASAN_PREDIKSI.md
 # =============================================================================
 def write_markdown_dashboard(md_path: str, payload: dict):
     summary = payload.get("summary", {})
@@ -1620,14 +1663,14 @@ def write_markdown_dashboard(md_path: str, payload: dict):
     updated = payload.get("updated_at_wib", "-")
 
     lines = [
-        "# Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)",
+        "# Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos",
         "",
         f"> **Pembaruan Terakhir:** `{updated}`  ",
         f"> **Mesin:** `{payload.get('engine_version', AI_ENGINE_VERSION)}`  ",
-        f"> **OOS 2D (120 periode):** Exact Top-10 **`{summary.get('avg_top10_hit_rate', 0):.2f}%`** (Acak `10.00%`) | Exact+BB **`{summary.get('avg_bb_plus_exact_rate', 0):.2f}%`** | Log-Loss **`{summary.get('avg_oos_log_loss', 4.6052):.4f}`**  ",
-        f"> **OOS Colok Bebas (6 Pilar):** Precision@1 **`{summary.get('avg_cb_precision_at_1', 0):.2f}%`** (Acak `34.39%`) | Grade-A **`{summary.get('avg_cb_grade_a_precision', 0):.2f}%`** | Brier **`{summary.get('avg_cb_brier', 0.2256):.4f}`**",
+        f"> **OOS 2D Murni (120 periode):** Exact Top-10 **`{summary.get('avg_top10_hit_rate', 0):.2f}%`** (Acak `10.00%`) | Exact+BB **`{summary.get('avg_bb_plus_exact_rate', 0):.2f}%`** | Log-Loss **`{summary.get('avg_oos_log_loss', 4.6052):.4f}`**  ",
+        f"> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`{summary.get('avg_cb_precision_at_1', 0):.2f}%`** (Acak `34.39%`) | Grade-A **`{summary.get('avg_cb_grade_a_precision', 0):.2f}%`**",
         "",
-        "| Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |",
+        "| Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |",
         "| :--- | :--- | :--- | :---: | :---: | :---: |",
     ]
 
@@ -1638,7 +1681,10 @@ def write_markdown_dashboard(md_path: str, payload: dict):
         top10 = "*".join(entry.get("top10_2d", []))
         bbfs5 = entry.get("bbfs5", "-")
         cb = entry.get("colok_bebas", {})
-        cb_str = f"`{cb.get('digit', '-')}` (Grade {cb.get('grade', '-')}, {cb.get('consensus', 0)}/6)"
+        if cb.get("skip"):
+            cb_str = f"⏸ SKIP (cand `{cb.get('digit', '-')}`)"
+        else:
+            cb_str = f"`{cb.get('digit', '-')}` (Grade {cb.get('grade', '-')}, {cb.get('consensus', 0)}/4)"
         bm = entry.get("backtest_ensemble", {})
         bc = entry.get("backtest_cb", {})
         oos_str = f"{bm.get('top10_hit_rate', 0):.1f}% / {bc.get('precision_at_1', 0):.1f}%"
@@ -1647,7 +1693,7 @@ def write_markdown_dashboard(md_path: str, payload: dict):
     lines.extend([
         "",
         "---",
-        "*File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`.*",
+        "*Mesin 2D dan mesin Colok Bebas 4-Posisi berjalan terpisah total. Colok Bebas otomatis menampilkan `SKIP` jika OOS < 35% atau sinyal datar.*",
         "",
     ])
 
@@ -1656,10 +1702,10 @@ def write_markdown_dashboard(md_path: str, payload: dict):
 
 
 # =============================================================================
-# 11. MAIN ENTRYPOINT (EVENT-DRIVEN INCREMENTAL TRAINING)
+# 6. MAIN ENTRYPOINT (EVENT-DRIVEN INCREMENTAL TRAINING)
 # =============================================================================
 def main():
-    parser = argparse.ArgumentParser(description="Cahyo-Data Heavy AI 2D + Colok Bebas Engine v1.2")
+    parser = argparse.ArgumentParser(description="Cahyo-Data Isolated 2D + 4-Pos CB Engine v1.3")
     parser.add_argument("--data", default="data.json", help="Path ke data.json")
     parser.add_argument("--out", default="predictions.json", help="Path output predictions.json")
     parser.add_argument("--md", default="RINGKASAN_PREDIKSI.md", help="Path output tabel ringkasan Markdown")
@@ -1701,11 +1747,11 @@ def main():
     retrained_count = 0
     total_t0 = time.time()
 
-    sep_line = "-" * 136
+    sep_line = "-" * 138
     print(sep_line)
     print(
         f"{'PASARAN':<10} | {'STATUS':<7} | {'LAST 4D (LABEL)':<22} | {'EX10':>6} | {'CB@1':>6} | "
-        f"{'CB (GRD)':<9} | {'BBFS5':<5} | {'TOP 10 LINE 2D':<29} | {'WAKTU':>5}"
+        f"{'CB (GRD)':<11} | {'BBFS5':<5} | {'TOP 10 LINE 2D':<29} | {'WAKTU':>5}"
     )
     print(sep_line)
 
@@ -1733,10 +1779,10 @@ def main():
             bc = prev_entry.get("backtest_cb", {})
             cb = prev_entry.get("colok_bebas", {})
             lines_s = "*".join(prev_entry.get("top10_2d", []))
-            cb_s = f"{cb.get('digit', '-')} ({cb.get('grade', '-')}/{cb.get('consensus', 0)})"
+            cb_s = "SKIP" if cb.get("skip") else f"{cb.get('digit', '-')} ({cb.get('grade', '-')}/{cb.get('consensus', 0)})"
             print(
                 f"{m_id:<10} | {'CACHE':<7} | {last_info:<22} | {bm.get('top10_hit_rate', 0):>5.1f}% | "
-                f"{bc.get('precision_at_1', 0):>5.1f}% | {cb_s:<9} | {prev_entry.get('bbfs5', '-'):<5} | "
+                f"{bc.get('precision_at_1', 0):>5.1f}% | {cb_s:<11} | {prev_entry.get('bbfs5', '-'):<5} | "
                 f"{lines_s:<29} | {'0.0s':>5}"
             )
             continue
@@ -1757,10 +1803,10 @@ def main():
         bc = res["backtest_cb"]
         cb = res["colok_bebas"]
         lines_s = "*".join(res["top10_2d"])
-        cb_s = f"{cb['digit']} ({cb['grade']}/{cb['consensus']})"
+        cb_s = f"SKIP({cb['digit']})" if cb["skip"] else f"{cb['digit']} ({cb['grade']}/{cb['consensus']})"
         print(
             f"{m_id:<10} | {'TRAINED':<7} | {last_info:<22} | {bm['top10_hit_rate']:>5.1f}% | "
-            f"{bc['precision_at_1']:>5.1f}% | {cb_s:<9} | {res['bbfs5']:<5} | "
+            f"{bc['precision_at_1']:>5.1f}% | {cb_s:<11} | {res['bbfs5']:<5} | "
             f"{lines_s:<29} | {res['train_seconds']:>4.1f}s"
         )
 
@@ -1804,11 +1850,11 @@ def main():
         f"waktu: {summary['total_runtime_seconds']}s):"
     )
     print(
-        f"  2D Top-10      : Exact {summary['avg_top10_hit_rate']:.2f}% (Acak 10.00%) | "
+        f"  2D Murni       : Exact {summary['avg_top10_hit_rate']:.2f}% (Acak 10.00%) | "
         f"BB+Ex {summary['avg_bb_plus_exact_rate']:.2f}% | Log-Loss {summary['avg_oos_log_loss']:.4f}"
     )
     print(
-        f"  Colok Bebas 6P : Precision@1 {summary['avg_cb_precision_at_1']:.2f}% (Acak 34.39%) | "
+        f"  CB 4-Pos (Pisah): Precision@1 {summary['avg_cb_precision_at_1']:.2f}% (Acak 34.39%) | "
         f"Grade-A {summary['avg_cb_grade_a_precision']:.2f}% | Brier {summary['avg_cb_brier']:.4f}"
     )
 
@@ -1818,7 +1864,7 @@ def main():
 
     now_wib = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
     payload = {
-        "version": 2,
+        "version": 3,
         "engine_version": AI_ENGINE_VERSION,
         "updated_at_wib": now_wib,
         "updated_ts": int(time.time()),

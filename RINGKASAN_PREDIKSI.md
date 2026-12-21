@@ -1,9 +1,9 @@
 # Ringkasan Prediksi Heavy AI 2D & Colok Bebas (11 Pasaran)
 
-> **Pembaruan Terakhir:** `2026-12-21 11:54:21 WIB`  
+> **Pembaruan Terakhir:** `2026-12-21 12:24:05 WIB`  
 > **Mesin:** `v1.2 (Heavy AI 2D + 6-Pilar Colok Bebas + Macau 6-Putaran)`  
-> **OOS 2D (120 periode):** Exact Top-10 **`10.23%`** (Acak `10.00%`) | Exact+BB **`19.24%`** | Log-Loss **`4.6131`**  
-> **OOS Colok Bebas (6 Pilar):** Precision@1 **`34.02%`** (Acak `34.39%`) | Grade-A **`33.62%`** | Brier **`0.2271`**
+> **OOS 2D (120 periode):** Exact Top-10 **`10.08%`** (Acak `10.00%`) | Exact+BB **`18.94%`** | Log-Loss **`4.6135`**  
+> **OOS Colok Bebas (6 Pilar):** Precision@1 **`34.24%`** (Acak `34.39%`) | Grade-A **`33.99%`** | Brier **`0.2271`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
@@ -17,7 +17,7 @@
 | **Taiwan** | `8814` (Minggu (2026)) | `37*75*97*57*47*74*35*92*27*78` | `73594` | `7` (Grade A, 4/6) | 10.0% / 33.3% |
 | **China** | `5684` (Minggu (2026)) | `02*42*56*12*62*26*97*58*46*32` | `26047` | `7` (Grade C, 2/6) | 11.7% / 35.0% |
 | **Japan** | `4001` (Minggu (2026)) | `56*89*86*69*75*51*39*06*85*70` | `56830` | `3` (Grade B, 4/6) | 10.0% / 35.0% |
-| **Bullseye** | `9299` (Minggu (2026)) | `71*43*80*93*34*17*41*08*29*56` | `31708` | `3` (Grade A, 4/6) | 13.3% / 29.2% |
+| **Bullseye** | `1832` (Senin (2026)) | `73*82*16*04*37*59*80*93*68*71` | `70638` | `7` (Grade B, 4/6) | 11.7% / 31.7% |
 
 ---
 *File ini diperbarui otomatis oleh GitHub Actions setiap kali ada keluaran baru di `data.json`.*

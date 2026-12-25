@@ -1,6 +1,6 @@
 # Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-25 10:11:10 WIB`  
+> **Pembaruan Terakhir:** `2026-12-25 10:56:36 WIB`  
 > **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
 > **OOS 2D Murni (120 periode):** Exact Top-10 **`10.61%`** (Acak `10.00%`) | Exact+BB **`19.70%`** | Log-Loss **`4.6100`**  
 > **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`34.77%`** (Acak `34.39%`) | Grade-A **`30.25%`**

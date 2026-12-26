@@ -1,9 +1,9 @@
 # Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-26 11:59:19 WIB`  
+> **Pembaruan Terakhir:** `2026-12-26 12:24:03 WIB`  
 > **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
-> **OOS 2D Murni (120 periode):** Exact Top-10 **`9.85%`** (Acak `10.00%`) | Exact+BB **`18.41%`** | Log-Loss **`4.6110`**  
-> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`34.62%`** (Acak `34.39%`) | Grade-A **`28.95%`**
+> **OOS 2D Murni (120 periode):** Exact Top-10 **`9.70%`** (Acak `10.00%`) | Exact+BB **`18.64%`** | Log-Loss **`4.6109`**  
+> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`34.92%`** (Acak `34.39%`) | Grade-A **`28.91%`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
@@ -17,7 +17,7 @@
 | **Taiwan** | `4717` (Jumat (2026)) | `94*92*86*95*74*87*93*76*24*75` | `79543` | ⏸ SKIP (cand `3`) | 7.5% / 26.7% |
 | **China** | `9575` (Jumat (2026)) | `48*46*54*28*01*67*40*85*56*13` | `48650` | ⏸ SKIP (cand `4`) | 11.7% / 30.0% |
 | **Japan** | `5034` (Jumat (2026)) | `81*86*06*91*85*18*21*80*16*08` | `81065` | ⏸ SKIP (cand `1`) | 10.0% / 45.8% |
-| **Bullseye** | `6310` (Jumat (2026)) | `94*30*49*93*80*34*51*16*43*32` | `39401` | ⏸ SKIP (cand `3`) | 15.0% / 27.5% |
+| **Bullseye** | `9798` (Sabtu (2026)) | `93*40*26*43*94*39*80*13*25*48` | `49316` | ⏸ SKIP (cand `1`) | 13.3% / 30.8% |
 
 ---
 *Mesin 2D dan mesin Colok Bebas 4-Posisi berjalan terpisah total. Colok Bebas otomatis menampilkan `SKIP` jika OOS < 35% atau sinyal datar.*

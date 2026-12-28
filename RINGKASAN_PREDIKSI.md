@@ -1,9 +1,9 @@
 # Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-28 19:13:48 WIB`  
+> **Pembaruan Terakhir:** `2026-12-28 20:58:55 WIB`  
 > **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
-> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.83%`** (Acak `10.00%`) | Exact+BB **`18.26%`** | Log-Loss **`4.6108`**  
-> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`35.15%`** (Acak `34.39%`) | Grade-A **`34.68%`**
+> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.98%`** (Acak `10.00%`) | Exact+BB **`18.94%`** | Log-Loss **`4.6097`**  
+> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`35.15%`** (Acak `34.39%`) | Grade-A **`33.80%`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
@@ -14,7 +14,7 @@
 | **Singapore** | `7038` (Senin (2026)) | `18*87*64*30*75*02*29*96*41*53` | `87231` | ⏸ SKIP (cand `7`) | 8.3% / 40.0% |
 | **Toto Macau** | `6689` (Putaran 4 (28 Des 2026)) | `62*24*98*19*36*57*43*05*70*81` | `26497` | ⏸ SKIP (cand `2`) | 12.5% / 31.7% |
 | **Cambodia** | `7631` (Senin (2026)) | `89*98*69*96*63*76*49*58*81*93` | `98627` | `6` (Grade B, 2/4) | 9.2% / 38.3% |
-| **Taiwan** | `0194` (Minggu (2026)) | `16*92*76*10*63*34*87*72*96*60` | `67328` | ⏸ SKIP (cand `6`) | 7.5% / 31.7% |
+| **Taiwan** | `4054` (Senin (2026)) | `14*56*74*96*57*76*94*17*95*71` | `75164` | ⏸ SKIP (cand `7`) | 9.2% / 31.7% |
 | **China** | `3629` (Senin (2026)) | `95*65*56*94*15*59*85*64*76*91` | `56941` | ⏸ SKIP (cand `7`) | 13.3% / 31.7% |
 | **Japan** | `7220` (Senin (2026)) | `35*34*05*30*08*06*50*86*38*04` | `05384` | ⏸ SKIP (cand `3`) | 10.8% / 38.3% |
 | **Bullseye** | `2515` (Senin (2026)) | `17*30*94*43*60*25*56*84*07*98` | `03456` | ⏸ SKIP (cand `1`) | 14.2% / 31.7% |

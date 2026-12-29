@@ -1,26 +1,26 @@
 {
-  "last_macau_sig": "1129|7977|Putaran 1 (29 Des 2026)",
-  "last_macau_sent_wib": "2026-12-29 00:14:08 WIB",
+  "last_macau_sig": "1130|8717|Putaran 2 (29 Des 2026)",
+  "last_macau_sent_wib": "2026-12-29 13:14:07 WIB",
   "last_daily_sent_wib": "2026-12-28 23:33:09 WIB",
   "last_daily_date": "2026-12-28",
   "last_sent_preds": {
     "ttm": {
-      "based_on_count": 1129,
-      "based_on_latest": "7977",
-      "based_on_label": "Putaran 1 (29 Des 2026)",
+      "based_on_count": 1130,
+      "based_on_latest": "8717",
+      "based_on_label": "Putaran 2 (29 Des 2026)",
       "top10_2d": [
-        "29",
         "94",
-        "47",
-        "72",
         "08",
-        "16",
-        "30",
-        "83",
-        "51",
-        "65"
+        "62",
+        "19",
+        "57",
+        "35",
+        "43",
+        "70",
+        "26",
+        "81"
       ],
-      "bbfs5": "97426",
+      "bbfs5": "94675",
       "cb_digit": "6",
       "cb_grade": "SKIP",
       "cb_skip": true

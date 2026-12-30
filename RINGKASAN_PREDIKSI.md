@@ -1,13 +1,13 @@
 # Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-30 13:28:39 WIB`  
+> **Pembaruan Terakhir:** `2026-12-30 13:58:31 WIB`  
 > **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
-> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.38%`** (Acak `10.00%`) | Exact+BB **`19.39%`** | Log-Loss **`4.6104`**  
-> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`35.23%`** (Acak `34.39%`) | Grade-A **`29.53%`**
+> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.38%`** (Acak `10.00%`) | Exact+BB **`19.39%`** | Log-Loss **`4.6108`**  
+> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`35.30%`** (Acak `34.39%`) | Grade-A **`29.53%`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Sidney Pools** | `0762` (Selasa (2026)) | `06*39*95*84*48*60*91*03*27*54` | `90638` | `9` (Grade B, 3/4) | 11.7% / 43.3% |
+| **Sidney Pools** | `5904` (Rabu (2026)) | `34*07*93*39*82*48*26*54*71*65` | `34978` | ⏸ SKIP (cand `9`) | 11.7% / 44.2% |
 | **Sidney Lotto** | `5354` (Selasa (2026)) | `95*35*05*97*31*65*86*32*01*89` | `53960` | ⏸ SKIP (cand `5`) | 8.3% / 32.5% |
 | **Hongkong Lotto** | `8292` (Selasa (2026)) | `90*59*80*98*51*85*43*87*30*28` | `85901` | `2` (Grade B, 2/4) | 11.7% / 37.5% |
 | **Hongkong Pools** | `8839` (Selasa (2026)) | `04*80*06*30*84*79*58*46*97*15` | `08435` | ⏸ SKIP (cand `0`) | 10.8% / 37.5% |

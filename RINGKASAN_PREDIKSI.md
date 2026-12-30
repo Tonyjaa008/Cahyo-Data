@@ -1,18 +1,18 @@
 # Ringkasan Prediksi Heavy AI 2D (Terisolasi) & Colok Bebas 4-Pos
 
-> **Pembaruan Terakhir:** `2026-12-30 22:13:15 WIB`  
+> **Pembaruan Terakhir:** `2026-12-30 23:13:58 WIB`  
 > **Mesin:** `v1.3 (Isolated 2D Heavy AI + 4-Pos CB Top-1 Ranker & Auto-SKIP)`  
-> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.83%`** (Acak `10.00%`) | Exact+BB **`19.62%`** | Log-Loss **`4.6127`**  
-> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`34.24%`** (Acak `34.39%`) | Grade-A **`30.27%`**
+> **OOS 2D Murni (120 periode):** Exact Top-10 **`10.68%`** (Acak `10.00%`) | Exact+BB **`19.85%`** | Log-Loss **`4.6131`**  
+> **OOS Colok Bebas 4-Pos (Terpisah):** Precision@1 **`33.94%`** (Acak `34.39%`) | Grade-A **`28.57%`**
 
 | Pasaran | Result Terakhir | Top 10 Line 2D | BBFS 5D | Colok Bebas (4-Pos) | OOS 2D / CB |
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | **Sidney Pools** | `5904` (Rabu (2026)) | `34*07*93*39*82*48*26*54*71*65` | `34978` | ⏸ SKIP (cand `9`) | 11.7% / 44.2% |
 | **Sidney Lotto** | `7983` (Rabu (2026)) | `62*02*61*24*96*89*78*65*31*54` | `62981` | ⏸ SKIP (cand `6`) | 10.0% / 31.7% |
 | **Hongkong Lotto** | `8292` (Selasa (2026)) | `90*59*80*98*51*85*43*87*30*28` | `85901` | `2` (Grade B, 2/4) | 11.7% / 37.5% |
-| **Hongkong Pools** | `8839` (Selasa (2026)) | `04*80*06*30*84*79*58*46*97*15` | `08435` | ⏸ SKIP (cand `0`) | 10.8% / 37.5% |
+| **Hongkong Pools** | `5452` (Rabu (2026)) | `19*43*04*45*17*40*08*14*39*97` | `40139` | ⏸ SKIP (cand `4`) | 10.8% / 34.2% |
 | **Singapore** | `9167` (Rabu (2026)) | `38*97*64*79*16*21*85*03*52*40` | `71968` | ⏸ SKIP (cand `7`) | 6.7% / 34.2% |
-| **Toto Macau** | `9040` (Putaran 5 (30 Des 2026)) | `97*64*80*59*08*15*42*26*73*31` | `98746` | ⏸ SKIP (cand `6`) | 9.2% / 26.7% |
+| **Toto Macau** | `9052` (Putaran 6 (30 Des 2026)) | `97*08*59*95*62*34*70*21*43*15` | `95742` | ⏸ SKIP (cand `9`) | 7.5% / 26.7% |
 | **Cambodia** | `9608` (Rabu (2026)) | `96*36*92*26*21*32*86*69*90*01` | `62903` | ⏸ SKIP (cand `0`) | 15.0% / 33.3% |
 | **Taiwan** | `2719` (Rabu (2026)) | `73*75*34*12*93*24*72*35*42*18` | `32745` | ⏸ SKIP (cand `4`) | 7.5% / 30.0% |
 | **China** | `7446` (Rabu (2026)) | `12*71*56*80*29*13*54*21*75*58` | `12587` | ⏸ SKIP (cand `7`) | 9.2% / 31.7% |
